@@ -1,4 +1,10 @@
 node_modules
 dist
+data
 .git
+.env
 *.log
+.DS_Store
+tests
+*.md
+render.yaml

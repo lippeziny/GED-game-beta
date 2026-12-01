@@ -59,6 +59,17 @@ scripts/ simular.mjs
 - Caminho do documento revelado após a rodada; resultados em CSV; ícone de bot nas listas.
 - `X-Frame-Options` passou de DENY para SAMEORIGIN (a tela do jogador é exibida dentro do painel do teste, na mesma origem).
 
+## Hospedagem no Northflank (via Dockerfile)
+O `Dockerfile` já está pronto (build em 2 estágios, porta 3000, `/health`).
+1. No Northflank: **Create new → Service → Combined service** (build + deploy) e conecte o repositório do GitHub.
+2. **Build type: Dockerfile**, caminho `/Dockerfile`, contexto `/`.
+3. **Networking:** porta `3000`, protocolo **HTTP**, marque **Publicly expose**. WebSocket funciona no HTTP padrão.
+4. **Health check** (opcional): HTTP, caminho `/health`, porta 3000.
+5. **Replicas: 1** (o estado das salas vive em um processo).
+6. **Persistência (opcional):** crie um volume e monte em `/data`; sem ele, as salas se perdem ao reiniciar ou fazer novo deploy.
+7. **Variáveis de ambiente** (todas opcionais): veja `.env.example` (`SANDBOX=off`, `PENALIDADE_POR_ERRO`, ...). `PORT` e `NODE_ENV` já vêm definidos na imagem.
+8. Salve e aguarde o build; o endereço público aparece no topo do serviço. O QR Code usa o endereço aberto pelo professor.
+
 ## Segurança implementada
 Identidade vinculada ao socket (token do professor/jogador nunca vem do payload após a autenticação), comparação de tokens em tempo constante, validação de tipo/tamanho de todo evento, limite de eventos por socket, limite de tentativas inválidas de PIN/retomada e de criação de salas por IP, isolamento por sala, uma conclusão por jogador por nível, bloqueio de pontos retroativos.
 
