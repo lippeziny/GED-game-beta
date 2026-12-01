@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Check, CircleAlert, Clock, Hourglass, Info, LogOut, Trophy } from 'lucide-react';
+import { Check, CircleAlert, Clock, Hourglass, Info, LogOut, Trophy } from 'lucide-react';
 import TargetCard from '../components/TargetCard.jsx';
 import Explorer from '../components/Explorer.jsx';
 import PreviewPane from '../components/DocViewer.jsx';
@@ -51,7 +51,7 @@ export default function Player({ game, timer }) {
       <Wait icon={<Check size={36} />} title={`Você está na partida, ${me.nick}!`}>
         <p>Aguardando o professor iniciar. A partida ainda não começou.</p>
         <p className="dh-count-line">{v.count.total} participante{v.count.total === 1 ? '' : 's'} na sala</p>
-        <ul className="dh-chips">{(v.names || []).map((n) => <li key={n.id} className={n.id === me.id ? 'self' : ''}><Avatar id={n.id} nick={n.nick} av={n.av} size={22} />{n.nick}{n.bot && <Bot size={13} className="dh-botmark" aria-label="bot" />}</li>)}</ul>
+        <ul className="dh-chips">{(v.names || []).map((n) => <li key={n.id} className={n.id === me.id ? 'self' : ''}><Avatar id={n.id} nick={n.nick} av={n.av} size={22} />{n.nick}</li>)}</ul>
       </Wait>
     );
   }

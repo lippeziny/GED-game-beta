@@ -9,8 +9,6 @@ import { FileStore, NullStore } from './store.js';
 import { registerSockets } from './sockets.js';
 import { searchImages, fetchThumb } from './images.js';
 import { KeyedLimiter } from './ratelimit.js';
-import { BotRunner } from './bots.js';
-import { simulateGame } from './simulate.js';
 import { DEFAULT_POINTS, ERROR_PENALTY } from '../shared/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +28,7 @@ if (trustProxy) app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use((_req, res, next) => {
   res.set({
-    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN',
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   });
   next();
@@ -46,12 +44,9 @@ const penalty = Number(process.env.PENALIDADE_POR_ERRO);
 const engine = new GameEngine({ points: parsePoints(process.env.PONTOS_POR_COLOCACAO), errorPenalty: Number.isFinite(penalty) && penalty >= 0 && process.env.PENALIDADE_POR_ERRO ? penalty : ERROR_PENALTY });
 const store = process.env.PERSISTENCE === 'off' ? new NullStore() : new FileStore(DATA_DIR);
 engine.restore(store.load());
-const sandboxOn = process.env.SANDBOX !== 'off';
-const bots = sandboxOn ? new BotRunner(engine) : null;
-registerSockets(io, engine, { store, trustProxy, bots });
+registerSockets(io, engine, { store, trustProxy });
 
 setInterval(() => engine.tick(), 250).unref();
-if (bots) setInterval(() => bots.tick(), 200).unref();
 // Salva periodicamente enquanto houver rodada em andamento (o horário salvo limita o tempo "perdido" numa queda).
 setInterval(() => { if ([...engine.rooms.values()].some((r) => r.phase === 'playing')) store.schedule(() => engine.serialize()); }, 5000).unref();
 
@@ -78,20 +73,11 @@ app.get('/api/avatar/:code/:id', (req, res) => {
   res.set({ 'Content-Type': a.mime, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' }).send(a.bytes);
 });
 
-// ---- Sandbox: relatório de simulação (10 níveis com bots, em segundos) ----
-const simLimit = new KeyedLimiter(12, 10 * 60 * 1000);
-app.get('/api/sandbox/simulacao', (req, res) => {
-  if (!sandboxOn) return res.status(503).json({ ok: false, error: 'O modo de teste está desativado neste servidor.' });
-  if (!simLimit.take(req.ip)) return res.status(429).json({ ok: false, error: 'Muitas simulações seguidas. Aguarde um pouco.' });
-  const r = simulateGame({ bots: req.query.bots, seed: req.query.seed, mix: String(req.query.mix || ''), speed: req.query.speed });
-  res.json(r);
-});
-
 const distPath = path.resolve(__dirname, '../dist');
 const indexHtml = path.join(distPath, 'index.html');
 app.get('/health', (_req, res) => {
   const buildReady = !isProd || existsSync(indexHtml);
-  res.status(buildReady ? 200 : 503).json({ ok: buildReady, service: 'drive-hunt-ged', buildReady, rooms: engine.rooms.size, sandbox: sandboxOn, persistence: store.ok === false ? 'indisponível' : store instanceof NullStore ? 'desligada' : 'arquivo' });
+  res.status(buildReady ? 200 : 503).json({ ok: buildReady, service: 'drive-hunt-ged', buildReady, rooms: engine.rooms.size, persistence: store.ok === false ? 'indisponível' : store instanceof NullStore ? 'desligada' : 'arquivo' });
 });
 
 if (isProd) {

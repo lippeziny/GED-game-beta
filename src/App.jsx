@@ -22,7 +22,7 @@ export default function App() {
 
   const join = async (code, nick, avatar) => {
     setErr(null); const r = await game.join(code, nick, avatar);
-    if (!r.ok) setErr({ code: r.code, msg: r.error }); else window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (!r.ok) setErr({ code: r.code, msg: r.error }); else window.history.replaceState(null, '', window.location.pathname);
   };
   const cls = ['dh-app', a11y.contrast && 'contrast', a11y.calm && 'calm', a11y.big && 'big'].filter(Boolean).join(' ');
 
@@ -38,7 +38,7 @@ export default function App() {
   } else if (sess && !view) {
     body = <main className="dh-stage center"><p className="dh-muted">Restaurando sua sessão…</p></main>;
   } else {
-    body = <Home connected={game.connected} presetCode={preset} error={err} onClearPreset={() => { window.history.replaceState(null, '', window.location.pathname + window.location.search); setPreset(''); }} onCreate={game.createRoom} onJoin={join} />;
+    body = <Home connected={game.connected} presetCode={preset} error={err} onClearPreset={() => { window.history.replaceState(null, '', window.location.pathname); setPreset(''); }} onCreate={game.createRoom} onJoin={join} />;
   }
 
   return (

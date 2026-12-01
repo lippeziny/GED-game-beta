@@ -51,13 +51,13 @@ export class GameEngine {
   }
 
   // ---------- Sessões ----------
-  createRoom({ sandbox = false, seed } = {}) {
+  createRoom() {
     if (this.rooms.size >= this.maxRooms) return fail('Limite de salas do servidor atingido. Tente novamente em alguns minutos.', 'capacity');
     let code;
     do { code = String(crypto.randomInt(0, 10 ** PIN_LEN)).padStart(PIN_LEN, '0'); } while (this.rooms.has(code));
     const t = this.now();
     const room = {
-      code, hostToken: secret(), seed: Number.isInteger(seed) ? seed : crypto.randomInt(1, 2 ** 30), sandbox: Boolean(sandbox), phase: 'lobby', level: 0,
+      code, hostToken: secret(), seed: crypto.randomInt(1, 2 ** 30), phase: 'lobby', level: 0,
       locked: false, lateJoin: true, showRanking: false, createdAt: t, lastActivity: t, closedAt: null,
       players: [], round: null, history: {}, seq: 0,
     };
@@ -79,7 +79,7 @@ export class GameEngine {
   _player(room, id) { return room.players.find((p) => p.id === id && !p.removed) || null; }
   _active(room) { return room.players.filter((p) => !p.removed); }
 
-  joinRoom(code, rawNick, rawAvatar, { bot = false, skill = null } = {}) {
+  joinRoom(code, rawNick, rawAvatar) {
     const room = this.getRoom(code);
     if (!room || room.phase === 'closed') return fail('Sala não encontrada. Confira o PIN.', 'not_found');
     const n = normalizeNick(rawNick);
@@ -94,7 +94,7 @@ export class GameEngine {
     const player = {
       id: crypto.randomUUID(), token: secret(), nick: n.nick, key: n.key, online: true,
       joinedAt: this.now(), order: room.players.length, eligibleFrom: room.phase === 'lobby' ? 1 : room.level + 1,
-      total: 0, totalMs: 0, results: [], wrong: {}, wrongIds: {}, removed: false, isBot: Boolean(bot), skill: bot ? skill : null,
+      total: 0, totalMs: 0, results: [], wrong: {}, wrongIds: {}, removed: false,
       avatar: av.avatar, av: av.avatar ? crypto.createHash('sha1').update(av.avatar).digest('hex').slice(0, 8) : null,
     };
     room.players.push(player);
@@ -156,9 +156,8 @@ export class GameEngine {
         this._finishRound(room, 'tempo');
       }
       const idle = t - room.lastActivity;
-      const anyOnline = room.players.some((p) => p.online && !p.isBot); // bots não mantêm a sala viva
-      const maxIdle = room.sandbox ? 3600 * 1000 : 6 * 3600 * 1000;
-      if ((room.phase === 'closed' && t - room.closedAt > 10 * 60 * 1000) || (!anyOnline && idle > maxIdle)) {
+      const anyOnline = room.players.some((p) => p.online);
+      if ((room.phase === 'closed' && t - room.closedAt > 10 * 60 * 1000) || (!anyOnline && idle > 6 * 3600 * 1000)) {
         this.rooms.delete(room.code);
         for (const k of [...this.trees.keys()]) if (k.startsWith(`${room.code}:`)) this.trees.delete(k);
         this.onChange(null, room.code);
@@ -314,7 +313,7 @@ export class GameEngine {
     // Pontos (tempo + erros) → menos erros → menor tempo total → ordem de entrada
     const list = this._active(room).slice().sort((a, b) => b.total - a.total || errs(a) - errs(b) || (a.totalMs - b.totalMs) || a.order - b.order);
     return list.map((p, i) => ({
-      pos: i + 1, id: p.id, nick: p.nick, av: p.av, total: p.total, totalMs: p.totalMs, errors: errs(p), levelsDone: p.results.length, online: p.online, bot: Boolean(p.isBot),
+      pos: i + 1, id: p.id, nick: p.nick, av: p.av, total: p.total, totalMs: p.totalMs, errors: errs(p), levelsDone: p.results.length, online: p.online,
       last: p.results.find((x) => x.level === room.level) || null,
     }));
   }
@@ -337,7 +336,7 @@ export class GameEngine {
     return {
       code: room.code, phase: room.phase, level: room.level, totalLevels: TOTAL_LEVELS, locked: room.locked, lateJoin: room.lateJoin,
       seq: room.seq, timer: this.timer(room), count: { total: act.length, online: act.filter((p) => p.online).length },
-      showRanking: room.showRanking, sandbox: Boolean(room.sandbox),
+      showRanking: room.showRanking,
     };
   }
 
@@ -357,7 +356,7 @@ export class GameEngine {
       standings: ended || room.showRanking ? st : st.filter((s) => s.id === player.id),
       tip: ended && r ? TIPS[r.level - 1] : null,
       endReason: ended && r ? r.endReason : null,
-      names: room.phase === 'lobby' ? this._active(room).map((p) => ({ id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot) })) : undefined,
+      names: room.phase === 'lobby' ? this._active(room).map((p) => ({ id: p.id, nick: p.nick, av: p.av, online: p.online })) : undefined,
     };
   }
 
@@ -368,7 +367,7 @@ export class GameEngine {
       const inRound = r && r.participants.includes(p.id);
       let status = 'lobby';
       if (r && ['countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase)) status = res ? 'found' : inRound ? 'searching' : 'waiting';
-      return { id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot), status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, result: res ? { ...res } : null };
+      return { id: p.id, nick: p.nick, av: p.av, online: p.online, status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, result: res ? { ...res } : null };
     });
     return {
       ...v, role: 'host', players,

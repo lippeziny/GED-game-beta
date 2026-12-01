@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Bot, Check, ChevronRight, Copy, Download, Eye, EyeOff, Lock, LockOpen, Monitor, Pause, Play, Power, Square, Trophy, UserX, Users, X } from 'lucide-react';
+import { Check, ChevronRight, Copy, Download, Eye, EyeOff, Lock, LockOpen, Monitor, Pause, Play, Power, Square, Trophy, UserX, Users, X } from 'lucide-react';
 import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
 import { fmtClock, fmtSeconds } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 import TargetCard from '../components/TargetCard.jsx';
-import { SandboxDock } from './Sandbox.jsx';
 import { buildResultsCsv } from '../../shared/csv.js';
 
 const STATUS = { searching: 'Procurando', found: 'Encontrou', waiting: 'Próxima rodada', lobby: 'No lobby' };
@@ -46,7 +45,7 @@ function HostLobby({ v, game }) {
         <section className="dh-panel">
           <div className="dh-panel-head"><h2><Users size={19} /> {v.count.total} participante{v.count.total === 1 ? '' : 's'} <small>({v.count.online} conectado{v.count.online === 1 ? '' : 's'})</small></h2></div>
           <ul className="dh-chips">{v.players.map((p) => (
-            <li key={p.id} className={p.online ? '' : 'off'}><Avatar id={p.id} nick={p.nick} av={p.av} size={22} /><span className={`dot ${p.online ? 'on' : ''}`} aria-label={p.online ? 'conectado' : 'desconectado'} />{p.nick}{p.bot && <Bot size={13} className="dh-botmark" aria-label="bot" />}
+            <li key={p.id} className={p.online ? '' : 'off'}><Avatar id={p.id} nick={p.nick} av={p.av} size={22} /><span className={`dot ${p.online ? 'on' : ''}`} aria-label={p.online ? 'conectado' : 'desconectado'} />{p.nick}
               <button type="button" aria-label={`Remover ${p.nick}`} onClick={() => game.hostAction('kick', p.id)}><UserX size={13} /></button></li>))}
             {!v.players.length && <li className="empty">Aguardando participantes…</li>}</ul>
           <div className="dh-switches">
@@ -89,7 +88,7 @@ function Round({ v, game, timer }) {
       <div className="dh-two">
         <section className="dh-panel"><h2>Participantes</h2>
           <ul className="dh-live">{sorted.map((p) => (
-            <li key={p.id} className={`${p.status} ${p.online ? '' : 'off'}`}><Avatar id={p.id} nick={p.nick} av={p.av} size={30} /><strong>{p.nick}{p.bot && <Bot size={13} className="dh-botmark" aria-label="bot" />}</strong>
+            <li key={p.id} className={`${p.status} ${p.online ? '' : 'off'}`}><Avatar id={p.id} nick={p.nick} av={p.av} size={30} /><strong>{p.nick}</strong>
               <em>{!p.online ? 'Desconectado' : STATUS[p.status]}{p.status === 'searching' && p.wrong ? ` · ${p.wrong} erro${p.wrong > 1 ? 's' : ''}` : ''}</em>
               <span>{p.result ? `${p.result.place}º · ${fmtSeconds(p.result.elapsedMs)} · +${p.result.points}` : '—'}</span><b>{p.total}</b></li>))}</ul></section>
         <section className="dh-panel"><h2>Classificação da rodada</h2><RoundResults rows={v.roundResults} /></section>
@@ -138,19 +137,15 @@ function Finished({ v, game }) {
   );
 }
 
-function HostScreen({ v, game, timer }) {
+export default function Host({ game, timer }) {
+  const v = game.view;
+  if (!v) return <main className="dh-stage"><p className="dh-muted">Carregando sessão…</p></main>;
   if (v.phase === 'lobby') return <HostLobby v={v} game={game} />;
   if (v.phase === 'countdown') return <Countdown v={v} timer={timer} host />;
   if (v.phase === 'playing' || v.phase === 'paused') return <Round v={v} game={game} timer={timer} />;
   if (v.phase === 'roundEnd') return <RoundEnd v={v} game={game} />;
   if (v.phase === 'finished') return <Finished v={v} game={game} />;
   return null;
-}
-
-export default function Host({ game, timer }) {
-  const v = game.view;
-  if (!v) return <main className="dh-stage"><p className="dh-muted">Carregando sessão…</p></main>;
-  return (<><HostScreen v={v} game={game} timer={timer} />{v.sandbox && <SandboxDock v={v} game={game} />}</>);
 }
 
 export function Countdown({ v, timer, host }) {

@@ -20,10 +20,7 @@ export function emitAck(event, payload = {}, timeoutMs = 8000) {
   });
 }
 
-// ?as=nome separa a sessão (permite abrir professor e jogador no mesmo navegador, útil no sandbox).
-const NS = (() => { try { return (new URLSearchParams(window.location.search).get('as') || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 20); } catch { return ''; } })();
-export const sessionNamespace = NS;
-const KEY = NS ? `drive-hunt-ged.session.${NS}` : 'drive-hunt-ged.session';
+const KEY = 'drive-hunt-ged.session';
 export const session = {
   load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } },
   save(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* armazenamento indisponível */ } },

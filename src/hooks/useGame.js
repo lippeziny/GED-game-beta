@@ -44,15 +44,6 @@ export function useGame() {
     return r;
   }, [toast]);
 
-  const sandboxCreate = useCallback(async (opts) => {
-    const r = await emitAck('sandbox:create', opts);
-    if (!r.ok) { toast(r.error); return r; }
-    const s = { role: 'host', code: r.code, hostToken: r.hostToken }; session.save(s); setSess(s); stamp.current = performance.now(); setView(r.view); setEnded(null);
-    if (r.warning) toast(r.warning);
-    return r;
-  }, [toast]);
-  const sandboxAction = useCallback(async (action, arg) => { const r = await emitAck('sandbox:action', { action, arg }); if (!r.ok) toast(r.error); else if (r.warning) toast(r.warning); return r; }, [toast]);
-
   const join = useCallback(async (code, nick, avatar) => {
     const r = await emitAck('player:join', { code, nick, avatar });
     if (!r.ok) return r;
@@ -64,7 +55,7 @@ export function useGame() {
   const openDoc = useCallback((fileId) => emitAck('doc:open', { fileId }), []);
   const leave = useCallback(() => { session.clear(); setSess(null); setView(null); setTree(null); setEnded(null); socket.disconnect(); socket.connect(); }, []);
 
-  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, sandboxCreate, sandboxAction, join, hostAction, openDoc, leave };
+  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, leave };
 }
 
 // Cronômetro local ancorado no instante oficial enviado pelo servidor.

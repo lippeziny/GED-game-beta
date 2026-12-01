@@ -303,55 +303,5 @@ body{background:var(--bg);background-image:radial-gradient(1200px 600px at 10% -
 }
 .dh-live span.dh-av{grid-column:1;grid-row:1/3}.dh-stage.host .dh-lvl{display:none}
 
-/* ===== Modo teste (sandbox com bots) ===== */
-.dh-botmark{color:var(--pri);vertical-align:-2px;margin-left:4px;flex:none}
 .dh-tpath{margin:0;font-size:.82rem;color:var(--mut);line-height:1.35}
 .dh-tpath b{color:var(--ink)}
-.dh-sheet-wide{width:min(860px,100%)}
-.dh-sbrow{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
-.dh-sbrow.col{display:grid;gap:6px;justify-content:stretch}
-.dh-sbrow label,.dh-sbrow span{font-size:.92rem}
-.dh-stepper{display:inline-flex;align-items:center;gap:10px}
-.dh-stepper button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center}
-.dh-stepper b{min-width:2.2ch;text-align:center;font-size:1.1rem}
-.dh-seg{display:flex;gap:6px;flex-wrap:wrap}
-.dh-seg button{flex:1;min-width:46px;min-height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-weight:700}
-.dh-seg button.on{border-color:var(--pri);background:var(--tint);color:var(--pri)}
-.dh-simctl{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:center}
-.dh-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.dh-table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:560px}
-.dh-table th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);padding:6px 8px;border-bottom:1px solid var(--line)}
-.dh-table td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
-.dh-table td small{color:var(--mut);display:block}
-.dh-table td.warn{color:var(--bad);font-weight:800}
-.dh-bar{position:relative;height:10px;min-width:90px;border-radius:999px;background:var(--tint);overflow:visible}
-.dh-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,var(--pri2),var(--pri))}
-.dh-bar s{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;border-radius:2px;background:var(--bad);text-decoration:none}
-.dh-h3{margin:6px 0 0;font-size:1rem}
-.dh-top5{margin:0;padding:0;list-style:none;display:grid;gap:4px}
-.dh-top5 li{display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:10px;background:var(--soft)}
-.dh-top5 li span{margin-left:auto;font-weight:800}
-.dh-top5 small{color:var(--mut)}
-
-.dh-dock{max-width:1100px;margin:0 auto 40px;padding:0 16px;color:var(--ink)}
-.dh-dock-head{width:100%;display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;border:1.5px dashed var(--pri);background:var(--tint);color:var(--ink);text-align:left}
-.dh-dock-head span{color:var(--mut);font-size:.85rem}
-.dh-dock-head em{margin-left:auto;font-style:normal;font-size:.8rem;font-weight:700;color:var(--pri)}
-.dh-dock-body{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:14px}
-.dh-dock-ctl{display:grid;gap:10px;max-width:560px}
-.dh-row.left{justify-content:flex-start}
-a.dh-btn{text-decoration:none}
-.dh-phone{justify-self:center;width:min(360px,100%);height:min(680px,78vh);border:10px solid #1b1830;border-radius:34px;overflow:hidden;background:var(--bg);box-shadow:0 18px 40px var(--shadow)}
-.dh-phone iframe{width:100%;height:100%;border:0;display:block}
-.dh-botlist{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:420px;overflow:auto}
-.dh-botlist li{display:grid;grid-template-columns:18px minmax(70px,auto) auto 1fr auto;grid-template-areas:"i n k st t" "i w w w t";gap:2px 10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--soft)}
-.dh-botlist li>svg{grid-area:i;color:var(--pri)}
-.dh-botlist li strong{grid-area:n}
-.dh-botlist li small{grid-area:k;color:var(--mut)}
-.dh-botlist li .st{grid-area:st;font-size:.8rem;color:var(--mut)}
-.dh-botlist li .where{grid-area:w;font-size:.74rem;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;padding:0}
-.dh-botlist li>b{grid-area:t}
-.dh-botlist li.found{background:var(--okbg)}
-.dh-botlist li.lost{opacity:.6}
-.dh-botlist li.empty{display:block;background:none;color:var(--mut)}
-@media (max-width:560px){.dh-botlist li{grid-template-columns:18px 1fr auto;grid-template-areas:"i n t" "i k st" "i w w"}}

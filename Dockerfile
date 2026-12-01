@@ -18,7 +18,6 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY server ./server
 COPY shared ./shared
-COPY scripts ./scripts
 # Pasta das sessões salvas. No Northflank, monte um volume em /data para não perder salas ao reiniciar.
 RUN mkdir -p /data
 EXPOSE 3000

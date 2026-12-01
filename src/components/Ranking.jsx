@@ -1,4 +1,4 @@
-import { Bot, Crown, Medal } from 'lucide-react';
+import { Crown, Medal } from 'lucide-react';
 import { fmtSeconds } from '../lib/format.js';
 import Avatar from './Avatar.jsx';
 
@@ -30,7 +30,7 @@ export function Standings({ rows, meId, limit }) {
       {list.map((r) => (
         <li key={r.id} className={r.id === meId ? 'me' : ''}>
           <span className="dh-pos">{r.pos <= 3 ? <Medal size={16} aria-label={`${r.pos}º lugar`} /> : null}{r.pos}º</span>
-          <span className="dh-who"><Avatar id={r.id} nick={r.nick} av={r.av} size={26} /><span>{r.nick}{r.bot && <Bot size={12} className="dh-botmark" aria-label="bot" />}{r.id === meId && <em> (você)</em>}{r.online === false && <small> · offline</small>}</span></span>
+          <span className="dh-who"><Avatar id={r.id} nick={r.nick} av={r.av} size={26} /><span>{r.nick}{r.id === meId && <em> (você)</em>}{r.online === false && <small> · offline</small>}</span></span>
           <span className="dh-last">{r.last ? `+${r.last.points}` : '—'}</span>
           <span className="dh-time">{r.last ? fmtSeconds(r.last.elapsedMs) : '—'}</span>
           <span className="dh-err" title="Erros acumulados">{plural(r.errors ?? 0, 'erro', 'erros')}</span>

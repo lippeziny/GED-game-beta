@@ -30,14 +30,8 @@
 - [ ] Alto contraste, redução de animações e botões maiores funcionam.
 - [ ] A interface é utilizável em tela de celular e computador.
 
-## Modo teste (sandbox)
-- [ ] Na tela inicial, **Modo teste (com bots)** abre as opções; **Criar sala de teste** leva à tela do professor com o painel “Modo teste”.
-- [ ] Os bots aparecem no lobby com o ícone de robô; **Iniciar partida** funciona normalmente.
-- [ ] No painel, cada bot mostra situação, erros e a pasta onde está, atualizando durante a rodada.
-- [ ] Velocidade 0,5×/1×/2×/4×/8× muda o ritmo dos bots na hora; **+1 bot**, **+5 bots** e **Remover bots** funcionam.
-- [ ] **Avançar de nível sozinho** passa de nível alguns segundos depois do fim da rodada, até o pódio.
-- [ ] **Ver como jogador** mostra a tela do celular dentro do painel; **Jogar em outra aba** abre uma sessão separada que joga junto com os bots.
-- [ ] **Relatório de simulação** lista os 10 níveis com tempos e barras, sem travar; mudar bots/sorteio/perfil recalcula.
-- [ ] Na tela final, **Baixar resultados (CSV)** gera um arquivo que abre no Excel com acentos corretos.
+## Novidades v1.5
 - [ ] Depois de cada rodada, o cartão do documento mostra “Onde estava: …”.
+- [ ] Na tela final, **Baixar resultados (CSV)** gera um arquivo que abre no Excel com acentos corretos.
 - [ ] Remover um jogador que ainda não achou, quando todos os outros já acharam, encerra a rodada.
+- [ ] Com os bots do Termux (`ged-bots`): eles aparecem no lobby, jogam a rodada e o placar atualiza.
