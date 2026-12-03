@@ -10,7 +10,7 @@ function setup(opts = {}) {
   const { room, hostToken } = eng.createRoom();
   const join = (nick) => { const r = eng.joinRoom(room.code, nick); assert.ok(r.ok, r.error); return r; };
   const advance = (ms) => { clock.t += ms; eng.tick(); };
-  const go = () => { assert.ok(eng.host(room.code, hostToken, 'start').ok); advance(3000); };
+  const go = () => { assert.ok(eng.host(room.code, hostToken, 'start').ok); advance(room.settings.questionSeconds * 1000); advance(3000); };
   const target = (lvl = room.level) => eng._tree(room, lvl).targetId;
   const wrong = (lvl = room.level) => {
     const t = eng._tree(room, lvl); let id = null;
@@ -49,9 +49,13 @@ test('segurança: jogador não controla a sessão; token errado é recusado', ()
   assert.equal(s.eng.openDoc(s.room.code, p.player.id, 'errado', 'f1a').code, 'auth');
 });
 
-test('7-8. início sincronizado: contagem de 3 s e cronômetro único do servidor', () => {
+test('7-8. leitura sincronizada, contagem de 3 s e cronômetro único do servidor', () => {
   const s = setup(); s.join('Ana'); s.join('Beto');
   assert.ok(s.eng.host(s.room.code, s.hostToken, 'start').ok);
+  assert.equal(s.room.phase, 'question');
+  assert.equal(s.eng.timer(s.room).questionRemainingMs, 15_000);
+  s.advance(14_999); assert.equal(s.room.phase, 'question');
+  s.advance(1); assert.equal(s.room.phase, 'countdown');
   assert.equal(s.room.phase, 'countdown');
   assert.equal(s.eng.timer(s.room).countdownMs, 3000);
   s.advance(2999); assert.equal(s.room.phase, 'countdown');
@@ -108,10 +112,51 @@ test('16. encerramento administrativo impede novas conclusões', () => {
 });
 
 test('tempo limite encerra a rodada automaticamente (descontando pausa)', () => {
-  const s = setup(); s.join('Ana'); s.go();
+  const s = setup(); s.join('Ana');
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 10, questionSeconds: 5, searchSeconds: 90 }).ok);
+  s.go();
   s.advance(80_000); s.eng.host(s.room.code, s.hostToken, 'pause'); s.advance(500_000); s.eng.host(s.room.code, s.hostToken, 'resume');
   assert.equal(s.room.phase, 'playing'); s.advance(9_999); assert.equal(s.room.phase, 'playing');
   s.advance(1); assert.equal(s.room.phase, 'roundEnd'); assert.equal(s.room.round.endReason, 'tempo');
+});
+
+test('configurações do anfitrião: valida limites e só altera no lobby', () => {
+  const s = setup(); s.join('Ana');
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 0, questionSeconds: 15, searchSeconds: 180 }).ok, false);
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 11, questionSeconds: 15, searchSeconds: 180 }).ok, false);
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 3, questionSeconds: 8, searchSeconds: 75 }).ok, true);
+  assert.deepEqual(s.room.settings, { totalRounds: 3, questionSeconds: 8, searchSeconds: 75 });
+  s.go();
+  assert.equal(s.room.round.limitMs, 75_000);
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 2, questionSeconds: 8, searchSeconds: 60 }).ok, false);
+});
+
+test('placar pós-rodada mostra subida e descida em relação à classificação anterior', () => {
+  const s = setup(); const a = s.join('Ana'); const b = s.join('Beto'); const c = s.join('Caio');
+  s.go();
+  s.advance(1000); assert.ok(s.eng.openDoc(s.room.code, b.player.id, b.token, s.target()).ok);
+  s.advance(1000); assert.ok(s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()).ok);
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'endRound').ok);
+  const board = s.eng.playerView(s.room, c.player).standings;
+  assert.deepEqual(board.map((p) => [p.nick, p.pos, p.previousPos, p.movement]), [
+    ['Beto', 1, 2, 1], ['Ana', 2, 1, -1], ['Caio', 3, 3, 0],
+  ]);
+});
+
+test('quantidade configurada de rodadas encerra a sessão no limite escolhido', () => {
+  const s = setup(); const p = s.join('Ana');
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 2, questionSeconds: 5, searchSeconds: 30 }).ok);
+  s.go();
+  assert.equal(s.eng.playerView(s.room, p.player).totalLevels, 2);
+  assert.ok(s.eng.openDoc(s.room.code, p.player.id, p.token, s.target()).ok);
+  assert.equal(s.room.phase, 'roundEnd');
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'next').ok);
+  s.advance(5000); s.advance(3000);
+  assert.equal(s.room.level, 2);
+  assert.ok(s.eng.openDoc(s.room.code, p.player.id, p.token, s.target()).ok);
+  assert.equal(s.room.phase, 'roundEnd');
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'next').finished);
+  assert.equal(s.room.phase, 'finished');
 });
 
 test('17-23. dez níveis consecutivos, pontos acumulados, resultados preservados, pódio e encerramento', () => {
@@ -124,7 +169,7 @@ test('17-23. dez níveis consecutivos, pontos acumulados, resultados preservados
     order.forEach((p, i) => { s.advance(1000 + i * 10); assert.ok(s.eng.openDoc(s.room.code, p.player.id, p.token, s.target()).ok); });
     assert.equal(s.room.phase, 'roundEnd'); // todos concluíram -> encerra sozinho
     assert.equal(Object.keys(s.room.history).length, lvl); // histórico nunca é apagado
-    if (lvl < 10) { assert.ok(s.eng.host(s.room.code, s.hostToken, 'next').ok); s.advance(3000); }
+    if (lvl < 10) { assert.ok(s.eng.host(s.room.code, s.hostToken, 'next').ok); s.advance(s.room.settings.questionSeconds * 1000); s.advance(3000); }
   }
   assert.ok(s.eng.host(s.room.code, s.hostToken, 'next').finished);
   assert.equal(s.room.phase, 'finished');
@@ -142,7 +187,7 @@ test('desempate por menor tempo total e depois por ordem de entrada', () => {
   const s = setup(); const a = s.join('Ana'); const b = s.join('Beto'); const c = s.join('Caio'); s.go();
   s.advance(5000); s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()); // 1º: 1000
   s.advance(1);    s.eng.openDoc(s.room.code, b.player.id, b.token, s.target());
-  s.eng.host(s.room.code, s.hostToken, 'endRound'); s.eng.host(s.room.code, s.hostToken, 'next'); s.advance(3000);
+  s.eng.host(s.room.code, s.hostToken, 'endRound'); s.eng.host(s.room.code, s.hostToken, 'next'); s.advance(s.room.settings.questionSeconds * 1000); s.advance(3000);
   s.advance(2000); s.eng.openDoc(s.room.code, b.player.id, b.token, s.target()); // Beto 1º: 900+1000
   s.advance(5);    s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()); // Ana 2º: 1000+900
   assert.equal(a.player.total, b.player.total);
@@ -164,7 +209,7 @@ test('20-21. entrada tardia só joga da próxima rodada; bloqueio recusa novos',
   assert.equal(s.eng.joinRoom(s.room.code, 'Outro').code, 'started');
   s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()); // Ana conclui; tardio não conta na rodada
   assert.equal(s.room.phase, 'roundEnd');
-  s.eng.host(s.room.code, s.hostToken, 'next'); s.advance(3000);
+  s.eng.host(s.room.code, s.hostToken, 'next'); s.advance(s.room.settings.questionSeconds * 1000); s.advance(3000);
   assert.ok(s.eng.openDoc(s.room.code, late.player.id, late.token, s.target()).ok); // próxima rodada: pode pontuar
   assert.equal(late.player.total, 1000);
 });
@@ -218,6 +263,29 @@ test('pontuação configurável', () => {
   assert.equal(s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()).result.points, 500);
   assert.equal(s.eng.openDoc(s.room.code, b.player.id, b.token, s.target()).result.points, 300);
   assert.equal(pointsForPlace(6), 550); assert.equal(pointsForPlace(40), 100);
+});
+
+test('novas partidas variam documentos e situações-problema nos dez níveis', () => {
+  const namesOf = (node, out = []) => {
+    for (const item of node.c || []) {
+      if (item.id) out.push(item.n);
+      else namesOf(item, out);
+    }
+    return out.sort();
+  };
+  const firstGame = Array.from({ length: 10 }, (_, i) => buildLevel(i + 1, 1234));
+  const secondGame = Array.from({ length: 10 }, (_, i) => buildLevel(i + 1, 5678));
+  const replay = Array.from({ length: 10 }, (_, i) => buildLevel(i + 1, 1234));
+
+  assert.equal(new Set(firstGame.map((x) => x.targetName)).size, 10, 'cada nível usa um tipo documental diferente na mesma partida');
+  assert.notDeepEqual(firstGame.map((x) => x.targetName), secondGame.map((x) => x.targetName), 'outra partida escolhe outros documentos-alvo');
+  assert.notDeepEqual(firstGame.map((x) => namesOf(x.root)), secondGame.map((x) => namesOf(x.root)), 'a coleção de arquivos muda entre partidas');
+  assert.notDeepEqual(firstGame.map((x) => [x.situation, x.clues]), secondGame.map((x) => [x.situation, x.clues]), 'as situações-problema e pistas também mudam');
+  assert.deepEqual(firstGame.map((x) => [x.targetName, x.situation, x.clues]), replay.map((x) => [x.targetName, x.situation, x.clues]), 'a mesma semente reproduz os mesmos desafios');
+  for (const tree of firstGame) {
+    assert.ok(tree.situation.length > 80, 'a situação deve apresentar um contexto, não só metadados');
+    assert.match(tree.clues, /versão|ano|formato|tipo|assunto/i, 'as pistas devem permitir identificar o documento');
+  }
 });
 
 test('árvores: dificuldade crescente e alvo único e sem ambiguidade em várias sementes', () => {

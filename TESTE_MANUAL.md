@@ -15,7 +15,11 @@
 - [ ] Em computador, a apresentação ocupa a tela inteira e fecha por Esc ou pelo botão Fechar.
 - [ ] Em celular, o QR e os controles cabem na tela sem rolagem horizontal.
 - [ ] Pelo menos duas pessoas conseguem entrar e marcar Pronto.
-- [ ] A contagem de 3 segundos é sincronizada.
+- [ ] O anfitrião consegue escolher de 1 a 10 rodadas antes de iniciar.
+- [ ] O anfitrião consegue configurar a leitura da situação entre 5 e 60 segundos.
+- [ ] O anfitrião consegue definir um tempo de procura entre 15 e 600 segundos ou deixar o padrão progressivo.
+- [ ] Todos veem a situação-problema pelo mesmo intervalo; quando ele termina, a situação sai da tela dos jogadores.
+- [ ] A contagem de 3 segundos começa depois da leitura e é sincronizada.
 
 ## Partida
 - [ ] A navegação de pastas funciona por toque e clique.
@@ -23,14 +27,19 @@
 - [ ] Ordenar por nome, tamanho e extensão funciona nos dois sentidos.
 - [ ] Abrir um documento incorreto exibe seu conteúdo fictício e não registra conclusão.
 - [ ] Abrir o documento correto registra tempo e posição e atualiza o ranking em tempo real.
-- [ ] Os dez níveis funcionam e a sala avança quando todos terminam.
+- [ ] A partida respeita a quantidade de rodadas escolhida e avança quando todos terminam.
 
 ## Acessibilidade e dispositivos
 - [ ] Aumentar/diminuir texto funciona.
 - [ ] Alto contraste, redução de animações e botões maiores funcionam.
 - [ ] A interface é utilizável em tela de celular e computador.
 
-## Novidades v1.5
+## Novidades v1.6
+- [ ] Após cada rodada, anfitrião e jogadores veem sempre o placar geral acumulado, mesmo que o ranking não estivesse exibido durante a busca.
+- [ ] O placar anima a entrada das linhas e mostra setas/quantidade de posições subidas ou descidas.
+- [ ] Participantes que mantiveram a posição aparecem com indicador neutro; novos participantes aparecem identificados.
+
+## Histórico v1.5
 - [ ] Depois de cada rodada, o cartão do documento mostra “Onde estava: …”.
 - [ ] Na tela final, **Baixar resultados (CSV)** gera um arquivo que abre no Excel com acentos corretos.
 - [ ] Remover um jogador que ainda não achou, quando todos os outros já acharam, encerra a rodada.

@@ -38,8 +38,13 @@ test('fluxo completo via eventos: criar, entrar, iniciar, achar, ranking, pausar
 
   assert.ok((await host.call('host:action', { action: 'start' })).ok);
   await wait();
+  assert.equal(host.last('state').phase, 'question');
+  for (const p of players) assert.equal(p.s.last('tree'), undefined, 'árvore fica bloqueada durante a leitura');
+  let virtualNow = engine.getRoom(code).round.questionEndsAt + 100;
+  engine.now = () => virtualNow; engine.tick(); await wait(); // encerra leitura e libera a contagem
+  assert.equal(engine.getRoom(code).phase, 'countdown');
   for (const p of players) { assert.ok(p.s.last('tree'), 'árvore enviada'); assert.equal(JSON.stringify(p.s.last('tree')).includes('targetId'), false); }
-  engine.now = () => Date.now() + 3100; engine.tick(); await wait(); // avança relógio
+  virtualNow += 3100; engine.tick(); await wait(); // encerra a contagem
   const room = engine.getRoom(code); assert.equal(room.phase, 'playing');
   const tgt = engine._tree(room, 1).targetId;
   const wrongId = (() => { let id; const w = (n) => n.c.forEach((x) => { if (!id && x.id && x.id !== tgt) id = x.id; else if (!x.id) w(x); }); w(engine._tree(room, 1).root); return id; })();

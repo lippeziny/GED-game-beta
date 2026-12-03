@@ -1,4 +1,4 @@
-import { Crown, Medal } from 'lucide-react';
+import { ArrowDown, ArrowUp, Crown, Medal, Minus, Sparkles } from 'lucide-react';
 import { fmtSeconds } from '../lib/format.js';
 import Avatar from './Avatar.jsx';
 
@@ -23,21 +23,33 @@ export function Podium({ rows, totalLevels = 10 }) {
 }
 
 // Classificação acumulada: pontos da última rodada, tempo, erros e total.
-export function Standings({ rows, meId, limit }) {
+export function Standings({ rows, meId, limit, animate = false, showMovement = false }) {
   const list = limit ? rows.slice(0, limit) : rows;
   return (
-    <ol className="dh-rank" aria-label="Classificação">
-      {list.map((r) => (
-        <li key={r.id} className={r.id === meId ? 'me' : ''}>
-          <span className="dh-pos">{r.pos <= 3 ? <Medal size={16} aria-label={`${r.pos}º lugar`} /> : null}{r.pos}º</span>
-          <span className="dh-who"><Avatar id={r.id} nick={r.nick} av={r.av} size={26} /><span>{r.nick}{r.id === meId && <em> (você)</em>}{r.online === false && <small> · offline</small>}</span></span>
-          <span className="dh-last">{r.last ? `+${r.last.points}` : '—'}</span>
-          <span className="dh-time">{r.last ? fmtSeconds(r.last.elapsedMs) : '—'}</span>
-          <span className="dh-err" title="Erros acumulados">{plural(r.errors ?? 0, 'erro', 'erros')}</span>
-          <strong className="dh-pts">{r.total}</strong>
-        </li>
-      ))}
-    </ol>
+    <div className="dh-leaderboard-scroll">
+      <table className={`dh-leaderboard ${animate ? 'animate' : ''}`} aria-label="Placar geral">
+        <thead><tr><th scope="col">Posição</th><th scope="col">Participante</th><th scope="col">Movimento</th><th scope="col">Última rodada</th><th scope="col">Tempo</th><th scope="col">Erros</th><th scope="col">Total</th></tr></thead>
+        <tbody>
+          {list.map((r, i) => {
+            const movement = showMovement ? r.movement : undefined;
+            const moveLabel = movement === null || movement === undefined ? 'Novo no placar' : movement > 0 ? `Subiu ${movement} ${movement === 1 ? 'posição' : 'posições'}` : movement < 0 ? `Desceu ${Math.abs(movement)} ${Math.abs(movement) === 1 ? 'posição' : 'posições'}` : 'Manteve a posição';
+            return (
+              <tr key={r.id} className={`${r.id === meId ? 'me ' : ''}${movement > 0 ? 'rose' : movement < 0 ? 'fell' : ''}`} style={animate ? { '--row-index': i } : undefined}>
+                <td><span className={`dh-lb-position p${r.pos}`}>{r.pos <= 3 ? <Medal size={15} aria-hidden="true" /> : null}{r.pos}º</span></td>
+                <td><span className="dh-lb-player"><Avatar id={r.id} nick={r.nick} av={r.av} size={30} /><span>{r.nick}{r.id === meId && <em> (você)</em>}{r.online === false && <small> · offline</small>}</span></span></td>
+                <td><span className={`dh-lb-movement ${movement > 0 ? 'up' : movement < 0 ? 'down' : movement === 0 ? 'same' : 'new'}`} aria-label={moveLabel} title={moveLabel}>
+                  {movement > 0 ? <><ArrowUp size={15} />{movement}</> : movement < 0 ? <><ArrowDown size={15} />{Math.abs(movement)}</> : movement === 0 ? <><Minus size={15} />—</> : showMovement ? <><Sparkles size={14} />Novo</> : <><Minus size={15} />—</>}
+                </span></td>
+                <td className="dh-lb-last">{r.last ? `+${r.last.points}` : '—'}</td>
+                <td className="dh-lb-time">{r.last ? fmtSeconds(r.last.elapsedMs) : '—'}</td>
+                <td className="dh-lb-errors">{r.errors ?? 0}</td>
+                <td className="dh-lb-total">{r.total}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

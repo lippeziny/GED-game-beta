@@ -9,6 +9,12 @@ import { buildLevel, pathNames } from './tree.js';
 
 const PIN_LEN = 6;
 const FILE_ID = /^f[0-9a-z]{2,8}$/;
+const DEFAULT_SETTINGS = Object.freeze({ totalRounds: TOTAL_LEVELS, questionSeconds: 15, searchSeconds: null });
+const SETTINGS_LIMITS = Object.freeze({
+  totalRounds: [1, TOTAL_LEVELS],
+  questionSeconds: [5, 60],
+  searchSeconds: [15, 600],
+});
 
 export function normalizeNick(raw) {
   const nick = String(raw ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -58,6 +64,7 @@ export class GameEngine {
     const t = this.now();
     const room = {
       code, hostToken: secret(), seed: crypto.randomInt(1, 2 ** 30), phase: 'lobby', level: 0,
+      settings: { ...DEFAULT_SETTINGS }, roundStartPlaces: {},
       locked: false, lateJoin: true, showRanking: false, createdAt: t, lastActivity: t, closedAt: null,
       players: [], round: null, history: {}, seq: 0,
     };
@@ -139,8 +146,13 @@ export class GameEngine {
 
   timer(room, t = this.now()) {
     const r = room.round;
-    const base = { serverNow: t, running: false, elapsedMs: 0, remainingMs: 0, limitMs: 0, countdownMs: 0 };
+    const base = { serverNow: t, running: false, elapsedMs: 0, remainingMs: 0, limitMs: 0, countdownMs: 0, questionRemainingMs: 0 };
     if (!r) return base;
+    if (room.phase === 'question') return {
+      ...base, limitMs: r.limitMs,
+      remainingMs: r.limitMs,
+      questionRemainingMs: Math.max(0, r.questionEndsAt - t),
+    };
     if (room.phase === 'countdown') return { ...base, limitMs: r.limitMs, remainingMs: r.limitMs, countdownMs: Math.max(0, r.countdownEndsAt - t) };
     const el = this.elapsed(room, t);
     return { ...base, running: room.phase === 'playing', elapsedMs: el, limitMs: r.limitMs, remainingMs: Math.max(0, r.limitMs - el) };
@@ -150,7 +162,9 @@ export class GameEngine {
     const t = this.now();
     for (const room of [...this.rooms.values()]) {
       const r = room.round;
-      if (room.phase === 'countdown' && t >= r.countdownEndsAt) {
+      if (room.phase === 'question' && t >= r.questionEndsAt) {
+        room.phase = 'countdown'; r.countdownEndsAt = t + COUNTDOWN_MS; this._touch(room);
+      } else if (room.phase === 'countdown' && t >= r.countdownEndsAt) {
         room.phase = 'playing'; r.startAt = r.countdownEndsAt; this._touch(room);
       } else if (room.phase === 'playing' && this.elapsed(room, t) >= r.limitMs) {
         this._finishRound(room, 'tempo');
@@ -176,6 +190,7 @@ export class GameEngine {
       case 'resume': return this._resume(room);
       case 'endRound': return this._endRound(room);
       case 'showRanking': room.showRanking = Boolean(arg); this._touch(room); return { ok: true };
+      case 'settings': return this._updateSettings(room, arg);
       case 'next': return this._next(room);
       case 'lock': room.locked = Boolean(arg); this._touch(room); return { ok: true };
       case 'lateJoin': room.lateJoin = Boolean(arg); this._touch(room); return { ok: true };
@@ -192,14 +207,17 @@ export class GameEngine {
   }
 
   _beginRound(room, level) {
+    if (level > room.settings.totalRounds) return fail('A quantidade de rodadas configurada já foi concluída.');
     const participants = this._active(room).filter((p) => p.eligibleFrom <= level).map((p) => p.id);
     if (!participants.length) return fail('Nenhum participante apto para esta rodada.');
     const tree = this._tree(room, level);
     const t = this.now();
-    room.level = level; room.phase = 'countdown'; room.showRanking = false;
+    room.roundStartPlaces = Object.fromEntries(this.standings(room).map((p) => [p.id, p.pos]));
+    room.level = level; room.phase = 'question'; room.showRanking = false;
     room.round = {
-      level, countdownEndsAt: t + COUNTDOWN_MS, startAt: null, pausedAt: null, pausedTotal: 0,
-      limitMs: (this.roundSeconds[level - 1] ?? 180) * 1000, participants, results: [], endedAt: null,
+      level, questionEndsAt: t + room.settings.questionSeconds * 1000, countdownEndsAt: null,
+      startAt: null, pausedAt: null, pausedTotal: 0,
+      limitMs: (room.settings.searchSeconds ?? this.roundSeconds[level - 1] ?? 180) * 1000, participants, results: [], endedAt: null,
       finalElapsed: 0, endReason: null, targetId: tree.targetId,
     };
     this._touch(room);
@@ -234,8 +252,29 @@ export class GameEngine {
 
   _next(room) {
     if (room.phase !== 'roundEnd') return fail('Encerre a rodada atual antes de avançar.');
-    if (room.level >= TOTAL_LEVELS) { room.phase = 'finished'; room.showRanking = true; this._touch(room); return { ok: true, finished: true }; }
+    if (room.level >= room.settings.totalRounds) { room.phase = 'finished'; room.showRanking = true; this._touch(room); return { ok: true, finished: true }; }
     return this._beginRound(room, room.level + 1);
+  }
+
+  _updateSettings(room, raw) {
+    if (room.phase !== 'lobby') return fail('As configurações só podem ser alteradas antes do início da partida.');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('Configurações inválidas.');
+    const next = {};
+    for (const [key, [min, max]] of Object.entries(SETTINGS_LIMITS)) {
+      if (key === 'searchSeconds' && (raw[key] === null || raw[key] === undefined || raw[key] === '')) {
+        next[key] = null; // mantém o tempo progressivo original por nível
+        continue;
+      }
+      const value = Number(raw[key]);
+      if (!Number.isInteger(value) || value < min || value > max) {
+        const label = key === 'totalRounds' ? 'quantidade de rodadas' : key === 'questionSeconds' ? 'tempo de leitura' : 'tempo de procura';
+        return fail(`O ${label} deve ser um número inteiro entre ${min} e ${max}.`);
+      }
+      next[key] = value;
+    }
+    room.settings = next;
+    this._touch(room);
+    return { ok: true, settings: { ...room.settings } };
   }
 
   _kick(room, playerId) {
@@ -325,7 +364,8 @@ export class GameEngine {
     const f = this._findFile(tree.root, tree.targetId);
     return {
       level: r.level, title: meta.title, difficulty: meta.difficulty, color: meta.color,
-      description: tree.description, fileName: reveal ? tree.targetName : null, // o nome só aparece depois da rodada
+      description: tree.description, situation: tree.situation, clues: tree.clues,
+      fileName: reveal ? tree.targetName : null, // o nome só aparece depois da rodada
       path: reveal ? pathNames(tree.root, tree.targetId) : null, // onde o documento estava (só depois da rodada)
       file: { e: f.e, md: f.md, mt: f.mt, s: f.s },
     };
@@ -334,7 +374,8 @@ export class GameEngine {
   _common(room) {
     const act = this._active(room);
     return {
-      code: room.code, phase: room.phase, level: room.level, totalLevels: TOTAL_LEVELS, locked: room.locked, lateJoin: room.lateJoin,
+      code: room.code, phase: room.phase, level: room.level, totalLevels: room.settings.totalRounds ?? TOTAL_LEVELS,
+      settings: { ...DEFAULT_SETTINGS, ...(room.settings || {}) }, locked: room.locked, lateJoin: room.lateJoin,
       seq: room.seq, timer: this.timer(room), count: { total: act.length, online: act.filter((p) => p.online).length },
       showRanking: room.showRanking,
     };
@@ -350,10 +391,10 @@ export class GameEngine {
     return {
       ...v, role: 'player',
       me: { id: player.id, nick: player.nick, av: player.av, total: player.total, totalMs: player.totalMs, errors: r && r.level === room.level ? (player.wrong[r.level] || 0) : 0, totalErrors: me?.errors ?? 0, pos: me?.pos ?? null, levelsDone: player.results.length, eligible: Boolean(inRound), waitingNext: !inRound && room.phase !== 'lobby' && room.phase !== 'finished', result: mine ? { ...mine } : null },
-      challenge: ['countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase) ? this._challenge(room, ended) : null,
+      challenge: ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase) ? this._challenge(room, ended) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
       roundResults: ended && r ? r.results.map((x) => ({ ...x })) : [],
-      standings: ended || room.showRanking ? st : st.filter((s) => s.id === player.id),
+      standings: ended ? this._standingsWithMovement(room) : room.showRanking ? st : st.filter((s) => s.id === player.id),
       tip: ended && r ? TIPS[r.level - 1] : null,
       endReason: ended && r ? r.endReason : null,
       names: room.phase === 'lobby' ? this._active(room).map((p) => ({ id: p.id, nick: p.nick, av: p.av, online: p.online })) : undefined,
@@ -366,7 +407,7 @@ export class GameEngine {
       const res = r && r.results.find((x) => x.playerId === p.id);
       const inRound = r && r.participants.includes(p.id);
       let status = 'lobby';
-      if (r && ['countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase)) status = res ? 'found' : inRound ? 'searching' : 'waiting';
+      if (r && ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase)) status = res ? 'found' : inRound ? 'searching' : 'waiting';
       return { id: p.id, nick: p.nick, av: p.av, online: p.online, status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, result: res ? { ...res } : null };
     });
     return {
@@ -374,10 +415,17 @@ export class GameEngine {
       challenge: r ? this._challenge(room, true) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
       roundResults: r ? r.results.map((x) => ({ ...x })) : [],
-      standings: this.standings(room), endReason: r?.endReason ?? null,
+      standings: ['roundEnd', 'finished'].includes(room.phase) ? this._standingsWithMovement(room) : this.standings(room), endReason: r?.endReason ?? null,
       tip: r && room.phase === 'roundEnd' ? TIPS[r.level - 1] : null,
       history: Object.fromEntries(Object.entries(room.history)),
     };
+  }
+
+  _standingsWithMovement(room) {
+    return this.standings(room).map((row) => {
+      const previousPos = room.roundStartPlaces?.[row.id] ?? null;
+      return { ...row, previousPos, movement: previousPos === null ? null : previousPos - row.pos };
+    });
   }
 
   // ---------- Persistência ----------
@@ -394,9 +442,13 @@ export class GameEngine {
     for (const room of rooms || []) {
       room.players.forEach((p) => { p.online = false; });
       if (room.phase === 'playing') { room.phase = 'paused'; room.round.pausedAt = Math.min(t, room.savedAt ?? t); } // a queda não consome tempo de jogo
+      if (room.phase === 'question') { // reinicia a leitura após uma restauração do servidor
+        room.round.questionEndsAt = t + (room.settings?.questionSeconds ?? DEFAULT_SETTINGS.questionSeconds) * 1000;
+      }
       if (room.phase === 'countdown') { // recomeça a contagem
         room.round.countdownEndsAt = t + COUNTDOWN_MS;
       }
+      room.settings = { ...DEFAULT_SETTINGS, ...(room.settings || {}) };
       room.lastActivity = t;
       this.rooms.set(room.code, room);
     }

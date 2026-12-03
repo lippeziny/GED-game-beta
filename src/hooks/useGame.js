@@ -63,13 +63,14 @@ export function useTimer(view, stamp) {
   const [, force] = useState(0);
   const phase = view?.phase;
   useEffect(() => {
-    if (!['countdown', 'playing'].includes(phase)) return undefined;
+    if (!['question', 'countdown', 'playing'].includes(phase)) return undefined;
     const id = setInterval(() => force((n) => n + 1), 100);
     return () => clearInterval(id);
   }, [phase]);
-  if (!view) return { elapsedMs: 0, remainingMs: 0, countdownMs: 0 };
+  if (!view) return { elapsedMs: 0, remainingMs: 0, countdownMs: 0, questionRemainingMs: 0 };
   const t = view.timer; const drift = performance.now() - stamp.current;
-  if (phase === 'countdown') return { elapsedMs: 0, remainingMs: t.limitMs, countdownMs: Math.max(0, t.countdownMs - drift) };
-  if (phase === 'playing') { const el = t.elapsedMs + drift; return { elapsedMs: el, remainingMs: Math.max(0, t.limitMs - el), countdownMs: 0 }; }
-  return { elapsedMs: t.elapsedMs, remainingMs: t.remainingMs, countdownMs: 0 };
+  if (phase === 'question') return { elapsedMs: 0, remainingMs: t.limitMs, countdownMs: 0, questionRemainingMs: Math.max(0, t.questionRemainingMs - drift) };
+  if (phase === 'countdown') return { elapsedMs: 0, remainingMs: t.limitMs, countdownMs: Math.max(0, t.countdownMs - drift), questionRemainingMs: 0 };
+  if (phase === 'playing') { const el = t.elapsedMs + drift; return { elapsedMs: el, remainingMs: Math.max(0, t.limitMs - el), countdownMs: 0, questionRemainingMs: 0 }; }
+  return { elapsedMs: t.elapsedMs, remainingMs: t.remainingMs, countdownMs: 0, questionRemainingMs: 0 };
 }

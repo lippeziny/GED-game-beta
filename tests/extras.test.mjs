@@ -8,7 +8,7 @@ test('caminho do documento só aparece depois da rodada', () => {
   let t = 1_000_000; const e = new GameEngine({ now: () => t });
   const { room, hostToken } = e.createRoom();
   const p = e.joinRoom(room.code, 'Ana').player;
-  e.host(room.code, hostToken, 'start'); t += 3100; e.tick();
+  e.host(room.code, hostToken, 'start'); t += 15_000; e.tick(); t += 3100; e.tick();
   assert.equal(room.phase, 'playing');
   assert.equal(e.playerView(room, p).challenge.path, null);
   const tree = e._tree(room, 1);
@@ -23,7 +23,7 @@ test('remover o único jogador que faltava encerra a rodada (não trava aguardan
   let t = 1_000_000; const e = new GameEngine({ now: () => t });
   const { room, hostToken } = e.createRoom();
   const a = e.joinRoom(room.code, 'Ana').player; const b = e.joinRoom(room.code, 'Beto').player;
-  e.host(room.code, hostToken, 'start'); t += 3100; e.tick();
+  e.host(room.code, hostToken, 'start'); t += 15_000; e.tick(); t += 3100; e.tick();
   e.openDoc(room.code, a.id, a.token, e._tree(room, 1).targetId);
   assert.equal(room.phase, 'playing');
   assert.ok(e.host(room.code, hostToken, 'kick', b.id).ok);
