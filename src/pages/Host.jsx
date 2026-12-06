@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, ChevronRight, Clock, Copy, Download, Lock, LockOpen, Monitor, Pause, Play, Power, Square, Trophy, UserX, Users, X } from 'lucide-react';
+import { Check, ChevronRight, Clock, Copy, Download, Lock, LockOpen, LogOut, Maximize2, Monitor, Pause, Play, Plus, Power, QrCode, Square, Trophy, UserX, Users, X } from 'lucide-react';
 import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
 import { fmtClock, fmtSeconds } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 import TargetCard from '../components/TargetCard.jsx';
+import { SandboxDock } from './Sandbox.jsx';
 import { buildResultsCsv } from '../../shared/csv.js';
 
 const STATUS = { searching: 'Procurando', found: 'Encontrou', waiting: 'Próxima rodada', lobby: 'No lobby' };
@@ -12,6 +13,7 @@ const STATUS = { searching: 'Procurando', found: 'Encontrou', waiting: 'Próxima
 function inviteUrl(code) { return `${window.location.origin}${window.location.pathname}#/entrar/${code}`; }
 
 function QrFull({ code, count, onClose }) {
+  useEffect(() => { const esc = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
   return (
     <div className="dh-qrfull" role="dialog" aria-modal="true" aria-label="QR Code para entrar">
       <button type="button" className="dh-btn ghost" onClick={onClose}><X size={18} /> Fechar</button>
@@ -25,10 +27,44 @@ function QrFull({ code, count, onClose }) {
 
 function HostLobby({ v, game }) {
   const [qr, setQr] = useState(false);
+  const [presenting, setPresenting] = useState(false);
   const [settings, setSettings] = useState(v.settings);
   useEffect(() => { setSettings(v.settings); }, [v.settings.totalRounds, v.settings.questionSeconds, v.settings.searchSeconds]);
+  useEffect(() => {
+    const sync = () => setPresenting(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
   const link = inviteUrl(v.code);
   const copy = async () => { try { await navigator.clipboard.writeText(link); game.toast('Link copiado.'); } catch { game.toast(link); } };
+  const copyPin = async () => { try { await navigator.clipboard.writeText(v.code); game.toast('PIN copiado.'); } catch { game.toast(`PIN da sala: ${v.code}`); } };
+  const downloadQr = () => {
+    const source = document.querySelector('.dh-invite-qr svg');
+    if (!source) return game.toast('Não foi possível preparar o QR Code.');
+    const clone = source.cloneNode(true);
+    const vb = clone.getAttribute('viewBox') || '0 0 280 280';
+    const [, , width, height] = vb.split(/\s+/).map(Number);
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('width', String(width || 280)); bg.setAttribute('height', String(height || 280)); bg.setAttribute('fill', '#fff');
+    clone.insertBefore(bg, clone.firstChild);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `drive-hunt-ged-qr-${v.code}.svg`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    game.toast('QR Code salvo em SVG.');
+  };
+  const togglePresentation = () => {
+    if (document.fullscreenElement) {
+      const exit = document.exitFullscreen?.();
+      exit?.catch?.(() => {});
+      setPresenting(false);
+      return;
+    }
+    setPresenting(true);
+    const request = document.documentElement.requestFullscreen?.();
+    request?.catch?.(() => { game.toast('O navegador não permitiu abrir a tela cheia.'); setPresenting(false); });
+  };
   const applySettings = async () => {
     const r = await game.hostAction('settings', settings);
     if (r.ok) game.toast('Configurações aplicadas à sala.');
@@ -39,40 +75,68 @@ function HostLobby({ v, game }) {
     game.hostAction('start');
   };
   return (
-    <main className="dh-stage lobby">
+    <main className={`dh-stage lobby classroom-lobby ${presenting ? 'presenting' : ''}`}>
       {qr && <QrFull code={v.code} count={v.count.total} onClose={() => setQr(false)} />}
-      <div className="dh-lobby-grid">
-        <section className="dh-join">
-          <span className="dh-tag">Ainda não começou</span>
-          <h1>Entre em <em>{window.location.host}</em></h1>
-          <div className="dh-bigpin" aria-label={`PIN ${v.code}`}>{v.code}</div>
-          <div className="dh-qrbox"><QRCodeSVG value={link} size={220} level="M" marginSize={2} /></div>
-          <div className="dh-row">
-            <button type="button" className="dh-btn ghost" onClick={copy}><Copy size={16} /> Copiar link</button>
-            <button type="button" className="dh-btn ghost" onClick={() => setQr(true)}><Monitor size={16} /> QR em tela cheia</button>
+      <div className="dh-classroom-layout">
+        <section className="dh-join dh-invite-card">
+          <header className="dh-lobby-intro">
+            <span className="dh-tag"><i className="dh-live-dot" /> Sala aberta · aguardando a turma</span>
+            <h1>Preparem-se para jogar!</h1>
+            <p>Entre pelo celular: escaneie o QR Code ou digite o PIN abaixo.</p>
+          </header>
+          <div className="dh-invite-main">
+            <div className="dh-pin-block">
+              <span className="dh-pin-label">PIN DA SALA</span>
+              <div className="dh-bigpin" aria-label={`PIN ${v.code}`}>{v.code}</div>
+              <div className="dh-row dh-invite-actions">
+                <button type="button" className="dh-btn ghost" onClick={copy}><Copy size={16} /> Copiar link</button>
+                <button type="button" className="dh-btn ghost" onClick={copyPin}><Copy size={16} /> Copiar PIN</button>
+                <button type="button" className="dh-btn ghost" onClick={downloadQr}><Download size={16} /> Baixar QR</button>
+              </div>
+              <code className="dh-link">{link}</code>
+            </div>
+            <div className="dh-qr-block">
+              <div className="dh-qrbox dh-invite-qr"><QRCodeSVG value={link} size={280} level="H" marginSize={2} /></div>
+              <span><QrCode size={15} /> Aponte a câmera para entrar</span>
+            </div>
           </div>
-          <code className="dh-link">{link}</code>
+          <div className="dh-invite-foot">
+            <button type="button" className="dh-btn primary" onClick={togglePresentation}><Maximize2 size={17} /> {presenting ? 'Sair da apresentação' : 'Apresentar em tela cheia'}</button>
+            <button type="button" className="dh-btn ghost" onClick={() => setQr(true)}><Monitor size={17} /> Ampliar QR Code</button>
+          </div>
         </section>
-        <section className="dh-panel">
-          <div className="dh-panel-head"><h2><Users size={19} /> {v.count.total} participante{v.count.total === 1 ? '' : 's'} <small>({v.count.online} conectado{v.count.online === 1 ? '' : 's'})</small></h2></div>
-          <ul className="dh-chips">{v.players.map((p) => (
-            <li key={p.id} className={p.online ? '' : 'off'}><Avatar id={p.id} nick={p.nick} av={p.av} size={22} /><span className={`dot ${p.online ? 'on' : ''}`} aria-label={p.online ? 'conectado' : 'desconectado'} />{p.nick}
-              <button type="button" aria-label={`Remover ${p.nick}`} onClick={() => game.hostAction('kick', p.id)}><UserX size={13} /></button></li>))}
-            {!v.players.length && <li className="empty">Aguardando participantes…</li>}</ul>
-          <section className="dh-settings" aria-labelledby="dh-settings-title">
-            <div className="dh-settings-head"><h3 id="dh-settings-title">Configurações da partida</h3><span>Somente o dono da sala</span></div>
-            <label className="dh-setting"><span>Tempo para ler a situação</span><span className="dh-setting-control"><input type="number" min="5" max="60" step="1" value={settings.questionSeconds} onChange={(e) => setSettings((s) => ({ ...s, questionSeconds: Number(e.target.value) }))} /><small>segundos</small></span></label>
-            <label className="dh-setting"><span>Tempo para procurar o arquivo</span><span className="dh-setting-control"><input type="number" min="15" max="600" step="5" placeholder="Padrão" value={settings.searchSeconds ?? ''} onChange={(e) => setSettings((s) => ({ ...s, searchSeconds: e.target.value === '' ? null : Number(e.target.value) }))} /><small>segundos</small></span></label>
-            <label className="dh-setting"><span>Quantidade de partidas/rodadas</span><select value={settings.totalRounds} onChange={(e) => setSettings((s) => ({ ...s, totalRounds: Number(e.target.value) }))}>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'rodada' : 'rodadas'}</option>)}</select></label>
-            <p className="dh-settings-help">A situação aparece durante o tempo de leitura. Depois começa a busca, com o cronômetro próprio. Deixe o tempo de procura vazio para manter o limite progressivo por dificuldade (90 a 360 s). O limite é de 10 rodadas por sala.</p>
+
+        <aside className="dh-lobby-aside">
+          <section className="dh-panel dh-roster-panel">
+            <div className="dh-roster-head">
+              <div><span className="dh-roster-kicker">SALA DE ESPERA</span><h2><Users size={20} /> Participantes</h2></div>
+              <strong className="dh-roster-count">{v.count.total}</strong>
+            </div>
+            <p className="dh-roster-sub">{v.count.online} conectado{v.count.online === 1 ? '' : 's'} de {v.count.total} participante{v.count.total === 1 ? '' : 's'}</p>
+            <ul className="dh-chips">{v.players.map((p) => (
+              <li key={p.id} className={p.online ? '' : 'off'}><Avatar id={p.id} nick={p.nick} av={p.av} size={25} /><span className={`dot ${p.online ? 'on' : ''}`} aria-label={p.online ? 'conectado' : 'desconectado'} />{p.nick}
+                <button type="button" aria-label={`Remover ${p.nick}`} onClick={() => game.hostAction('kick', p.id)}><UserX size={13} /></button></li>))}
+              {!v.players.length && <li className="empty">Aguardando o primeiro participante…</li>}
+            </ul>
           </section>
-          <div className="dh-switches">
-            <button type="button" className={`dh-toggle ${v.locked ? 'on' : ''}`} aria-pressed={v.locked} onClick={() => game.hostAction('lock', !v.locked)}>{v.locked ? <Lock size={16} /> : <LockOpen size={16} />} Bloquear novas entradas<span>{v.locked ? 'Bloqueado' : 'Liberado'}</span></button>
-            <button type="button" className={`dh-toggle ${v.lateJoin ? 'on' : ''}`} aria-pressed={v.lateJoin} onClick={() => game.hostAction('lateJoin', !v.lateJoin)}><Check size={16} /> Entrada tardia (próxima rodada)<span>{v.lateJoin ? 'Permitida' : 'Desativada'}</span></button>
-          </div>
-          <button type="button" className="dh-btn primary big" disabled={!v.count.total} onClick={startGame}>Iniciar partida <ChevronRight size={20} /></button>
-          <small className="dh-muted">Você é o apresentador: não aparece no ranking. As configurações são aplicadas ao iniciar.</small>
-        </section>
+
+          <section className="dh-panel dh-control-panel">
+            <section className="dh-settings" aria-labelledby="dh-settings-title">
+              <div className="dh-settings-head"><h3 id="dh-settings-title">Configurações da partida</h3><span>Professor</span></div>
+              <label className="dh-setting"><span>Tempo para ler a situação</span><span className="dh-setting-control"><input type="number" min="5" max="60" step="1" value={settings.questionSeconds} onChange={(e) => setSettings((s) => ({ ...s, questionSeconds: Number(e.target.value) }))} /><small>seg.</small></span></label>
+              <label className="dh-setting"><span>Tempo para procurar o arquivo</span><span className="dh-setting-control"><input type="number" min="15" max="600" step="5" placeholder="Padrão" value={settings.searchSeconds ?? ''} onChange={(e) => setSettings((s) => ({ ...s, searchSeconds: e.target.value === '' ? null : Number(e.target.value) }))} /><small>seg.</small></span></label>
+              <label className="dh-setting"><span>Quantidade de rodadas</span><select value={settings.totalRounds} onChange={(e) => setSettings((s) => ({ ...s, totalRounds: Number(e.target.value) }))}>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'rodada' : 'rodadas'}</option>)}</select></label>
+              <p className="dh-settings-help">Deixe o tempo de procura vazio para usar o limite progressivo por dificuldade (90 a 360 s).</p>
+            </section>
+            <div className="dh-switches">
+              <button type="button" className={`dh-toggle ${v.locked ? 'on' : ''}`} aria-pressed={v.locked} onClick={() => game.hostAction('lock', !v.locked)}>{v.locked ? <Lock size={16} /> : <LockOpen size={16} />} Bloquear novas entradas<span>{v.locked ? 'Bloqueado' : 'Liberado'}</span></button>
+              <button type="button" className={`dh-toggle ${v.lateJoin ? 'on' : ''}`} aria-pressed={v.lateJoin} onClick={() => game.hostAction('lateJoin', !v.lateJoin)}><Check size={16} /> Entrada tardia<span>{v.lateJoin ? 'Permitida' : 'Desativada'}</span></button>
+            </div>
+            <button type="button" className="dh-btn primary big dh-start-class" disabled={!v.count.total} onClick={startGame}>Iniciar partida <ChevronRight size={20} /></button>
+            <button type="button" className="dh-btn danger" onClick={() => { if (window.confirm('Encerrar esta sala? Os participantes que já entraram sairão.')) game.hostAction('close'); }}><Power size={16} /> Encerrar sala</button>
+            <small className="dh-muted">O professor não aparece no ranking. As configurações são aplicadas ao iniciar.</small>
+          </section>
+        </aside>
       </div>
     </main>
   );
@@ -149,7 +213,7 @@ function Finished({ v, game }) {
       <h1 className="dh-final-title">Pódio</h1>
       <Podium rows={v.standings.slice(0, 3)} totalLevels={v.totalLevels} />
       <section className="dh-panel wide"><h2>Classificação completa</h2><Standings rows={v.standings} /></section>
-      <div className="dh-controls"><button type="button" className="dh-btn primary" onClick={() => downloadCsv(v)}><Download size={16} /> Baixar resultados (CSV)</button><button type="button" className="dh-btn danger" onClick={() => game.hostAction('close')}><Power size={16} /> Encerrar sessão</button></div>
+      <div className="dh-controls"><button type="button" className="dh-btn primary" onClick={() => downloadCsv(v)}><Download size={16} /> Baixar resultados (CSV)</button><button type="button" className="dh-btn primary" onClick={() => game.newGame()}><Plus size={16} /> Criar nova partida</button><button type="button" className="dh-btn danger" onClick={() => game.hostAction('close')}><Power size={16} /> Encerrar sessão</button></div>
     </main>
   );
 }
@@ -157,16 +221,22 @@ function Finished({ v, game }) {
 export default function Host({ game, timer }) {
   const v = game.view;
   if (!v) return <main className="dh-stage"><p className="dh-muted">Carregando sessão…</p></main>;
-  if (v.phase === 'lobby') return <HostLobby v={v} game={game} />;
-  if (v.phase === 'question') return <Question v={v} timer={timer} host />;
-  if (v.phase === 'countdown') return <Countdown v={v} timer={timer} host />;
-  if (v.phase === 'playing' || v.phase === 'paused') return <Round v={v} game={game} timer={timer} />;
-  if (v.phase === 'roundEnd') return <RoundEnd v={v} game={game} />;
-  if (v.phase === 'finished') return <Finished v={v} game={game} />;
-  return null;
+  let body = null;
+  if (v.phase === 'lobby') body = <HostLobby v={v} game={game} />;
+  else if (v.phase === 'question') body = <Question v={v} timer={timer} host />;
+  else if (v.phase === 'countdown') body = <Countdown v={v} timer={timer} host />;
+  else if (v.phase === 'playing' || v.phase === 'paused') body = <Round v={v} game={game} timer={timer} />;
+  else if (v.phase === 'roundEnd') body = <RoundEnd v={v} game={game} />;
+  else if (v.phase === 'finished') body = <Finished v={v} game={game} />;
+  return (
+    <>
+      {body}
+      {v.sandbox && <SandboxDock v={v} game={game} />}
+    </>
+  );
 }
 
-export function Question({ v, timer, host }) {
+export function Question({ v, timer, host, game }) {
   const totalMs = (v.settings?.questionSeconds || 15) * 1000;
   const left = timer.questionRemainingMs ?? totalMs;
   const pct = Math.max(0, Math.min(100, (left / totalMs) * 100));
@@ -181,11 +251,12 @@ export function Question({ v, timer, host }) {
       </header>
       <TargetCard challenge={v.challenge} level={v.level} total={v.totalLevels} />
       <p className="dh-muted center">{host ? 'A turma está lendo a mesma situação-problema.' : 'Memorize as informações: a situação sairá da tela quando a procura começar.'}</p>
+      {!host && game && <div className="dh-row"><button type="button" className="dh-btn ghost" onClick={() => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); }}><LogOut size={16} /> Sair da sala</button></div>}
     </main>
   );
 }
 
-export function Countdown({ v, timer, host }) {
+export function Countdown({ v, timer, host, game }) {
   const n = Math.max(1, Math.ceil(timer.countdownMs / 1000));
   const c = v.challenge;
   return (
@@ -194,6 +265,7 @@ export function Countdown({ v, timer, host }) {
       <h1>Prepare-se para procurar</h1>
       <div className="dh-count" key={n}>{n}</div>
       <p className="dh-muted">{host ? 'A busca será iniciada para todos ao mesmo tempo.' : 'O explorador de arquivos será liberado em instantes.'}</p>
+      {!host && game && <div className="dh-row"><button type="button" className="dh-btn ghost" onClick={() => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); }}><LogOut size={16} /> Sair da sala</button></div>}
     </main>
   );
 }

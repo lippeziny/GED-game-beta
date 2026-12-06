@@ -27,6 +27,20 @@ test('1-3. sessão com PIN de 6 dígitos únicos e credencial de apresentador', 
   assert.equal(pins.size, 50);
 });
 
+test('PIN fixo pode ser reservado, não colide com sala ativa e é reutilizado após encerramento', () => {
+  const eng = new GameEngine();
+  assert.equal(eng.createRoom({ fixedPin: '12345' }).code, 'pin_invalid');
+  const first = eng.createRoom({ fixedPin: '123456' });
+  assert.equal(first.ok, true);
+  assert.equal(first.room.code, '123456');
+  assert.equal(eng.createRoom({ fixedPin: '123456' }).code, 'pin_in_use');
+  assert.equal(eng.host(first.room.code, first.hostToken, 'close').ok, true);
+  const second = eng.createRoom({ fixedPin: '123456' });
+  assert.equal(second.ok, true);
+  assert.equal(second.room.code, '123456');
+  assert.notEqual(second.hostToken, first.hostToken);
+});
+
 test('5-6. entrada de vários jogadores; apelidos validados e duplicados recusados', () => {
   const s = setup();
   for (let i = 0; i < 30; i += 1) s.join(`Aluno ${i}`);
@@ -327,4 +341,33 @@ test('piso de pontos para quem concluiu mesmo com muitos erros', () => {
   const w = (n) => n.c.forEach((c) => { if (c.id && c.id !== t.targetId) ids.push(c.id); else if (!c.id) w(c); }); w(t.root);
   ids.slice(0, 30).forEach((id) => s.eng.openDoc(s.room.code, a.player.id, a.token, id));
   assert.equal(s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()).result.points, 100);
+});
+
+test('sair da sala: jogador sai do lobby, pode voltar com o mesmo apelido e a sessão antiga não restaura', () => {
+  const s = setup(); const a = s.join('Ana'); const b = s.join('Beto');
+  assert.equal(s.eng.leaveRoom(s.room.code, a.player.id, a.token).ok, true);
+  assert.equal(s.eng.hostView(s.room).players.length, 1);
+  assert.equal(s.eng.standings(s.room).length, 1);
+  assert.equal(s.eng.resumePlayer(s.room.code, a.player.id, a.token).code, 'auth');
+  assert.equal(s.eng.leaveRoom(s.room.code, a.player.id, a.token).code, 'auth');
+  const again = s.eng.joinRoom(s.room.code, 'Ana'); assert.ok(again.ok, again.error); // apelido liberado
+  assert.equal(s.eng.leaveRoom(s.room.code, b.player.id, 'token-errado').code, 'auth');
+});
+
+test('sair da sala no meio da rodada: libera a rodada e ela termina quando os demais acham', () => {
+  const s = setup(); const a = s.join('Ana'); const b = s.join('Beto'); s.go(); s.advance(1000);
+  assert.equal(s.eng.leaveRoom(s.room.code, a.player.id, a.token).ok, true);
+  assert.equal(s.eng.openDoc(s.room.code, b.player.id, b.token, s.target()).result.points, 1000);
+  assert.equal(s.room.phase, 'roundEnd', 'rodada encerrou sem esperar quem saiu');
+  assert.equal(s.eng.standings(s.room).length, 1);
+});
+
+test('encerrar a sala: professor fecha, ninguém mais entra nem restaura a sessão', () => {
+  const s = setup(); const a = s.join('Ana');
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'close').ok, true);
+  assert.equal(s.room.phase, 'closed');
+  assert.equal(s.eng.joinRoom(s.room.code, 'Beto').code, 'not_found');
+  assert.equal(s.eng.resumePlayer(s.room.code, a.player.id, a.token).code, 'not_found');
+  assert.equal(s.eng.resumeHost(s.room.code, s.hostToken).code, 'not_found');
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'close').code, 'not_found');
 });

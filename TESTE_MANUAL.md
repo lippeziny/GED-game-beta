@@ -10,16 +10,24 @@
 
 ## Salas e convite
 - [ ] Criar uma sala gera um código de seis caracteres.
-- [ ] O link compartilhado contém `#/sala/CODIGO` e abre a tela de entrada.
+- [ ] O link compartilhado contém `#/entrar/CODIGO` (o formato `#/sala/CODIGO` também é aceito) e abre a tela de entrada.
 - [ ] O botão **QR em tela cheia** abre um QR que pode ser lido pelo celular.
 - [ ] Em computador, a apresentação ocupa a tela inteira e fecha por Esc ou pelo botão Fechar.
 - [ ] Em celular, o QR e os controles cabem na tela sem rolagem horizontal.
-- [ ] Pelo menos duas pessoas conseguem entrar e marcar Pronto.
+- [ ] Pelo menos duas pessoas conseguem entrar e aguardar no lobby até o professor iniciar (não há botão "Pronto": entrar já é estar pronto).
 - [ ] O anfitrião consegue escolher de 1 a 10 rodadas antes de iniciar.
 - [ ] O anfitrião consegue configurar a leitura da situação entre 5 e 60 segundos.
 - [ ] O anfitrião consegue definir um tempo de procura entre 15 e 600 segundos ou deixar o padrão progressivo.
 - [ ] Todos veem a situação-problema pelo mesmo intervalo; quando ele termina, a situação sai da tela dos jogadores.
 - [ ] A contagem de 3 segundos começa depois da leitura e é sincronizada.
+
+## PIN e QR Code fixos / apresentação
+- [ ] Marcar **Usar PIN e QR Code fixos** na tela inicial permite digitar exatamente 6 números.
+- [ ] Criar a sala usa o PIN escolhido; a preferência continua preenchida ao recarregar a tela inicial no mesmo navegador.
+- [ ] Tentar criar uma segunda sala ativa com o mesmo PIN mostra um aviso e não substitui a sala em andamento.
+- [ ] Encerrar a sala e criar outra permite reutilizar o mesmo PIN; **Criar nova partida** também mantém o PIN fixo.
+- [ ] **Baixar QR** exporta um SVG legível e o QR abre a entrada da sala no celular.
+- [ ] **Apresentar em tela cheia** abre o lobby para projetor e pode ser fechado com Esc.
 
 ## Partida
 - [ ] A navegação de pastas funciona por toque e clique.
@@ -34,6 +42,14 @@
 - [ ] Alto contraste, redução de animações e botões maiores funcionam.
 - [ ] A interface é utilizável em tela de celular e computador.
 
+## Novidades v1.8
+- [ ] Na tela inicial, o tema AMOLED (fundo preto) é o padrão e o tema Fosco claro está na lista de temas; trocar de tema muda as cores e a escolha é lembrada ao voltar.
+- [ ] Buscar uma foto de perfil por palavra (ex.: "gato") mostra miniaturas de verdade; se o Openverse falhar, o Wikimedia aparece como reserva.
+- [ ] O jogador vê o botão **Sair da sala** no lobby, na leitura, na busca e no resultado da rodada; ao sair, some da lista e a rodada não fica presa esperando por ele.
+- [ ] O professor vê **Encerrar sala** no lobby e **Criar nova partida** no pódio final.
+- [ ] O jogador vê o PIN e o botão **Copiar link da sala** no lobby; o professor tem **Copiar PIN** no lobby.
+- [ ] O botão **Como jogar** na tela inicial abre o painel com as regras.
+
 ## Novidades v1.6
 - [ ] Após cada rodada, anfitrião e jogadores veem sempre o placar geral acumulado, mesmo que o ranking não estivesse exibido durante a busca.
 - [ ] O placar anima a entrada das linhas e mostra setas/quantidade de posições subidas ou descidas.
@@ -43,4 +59,4 @@
 - [ ] Depois de cada rodada, o cartão do documento mostra “Onde estava: …”.
 - [ ] Na tela final, **Baixar resultados (CSV)** gera um arquivo que abre no Excel com acentos corretos.
 - [ ] Remover um jogador que ainda não achou, quando todos os outros já acharam, encerra a rodada.
-- [ ] Com os bots do Termux (`ged-bots`): eles aparecem no lobby, jogam a rodada e o placar atualiza.
+- [ ] Com o **Modo teste com bots** (botão na tela inicial): os bots aparecem no lobby, jogam a rodada, o painel do professor mostra o que cada um está fazendo e o placar atualiza. O **Relatório de simulação** roda 10 níveis e mostra tempos, erros e dificuldade por nível.

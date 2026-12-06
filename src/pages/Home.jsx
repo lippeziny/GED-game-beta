@@ -1,17 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronRight, FolderOpen, Monitor } from 'lucide-react';
+import { Camera, ChevronRight, FlaskConical, FolderOpen, HelpCircle, Monitor, QrCode, X } from 'lucide-react';
 import AvatarPicker from '../components/AvatarPicker.jsx';
+import { SandboxSetup } from './Sandbox.jsx';
+
+function HowToPlay({ onClose }) {
+  useEffect(() => { const esc = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
+  return (
+    <div className="dh-sheet-bg" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="dh-sheet" role="dialog" aria-modal="true" aria-label="Como jogar">
+        <div className="dh-sheet-head"><h2>Como jogar</h2><button type="button" className="dh-x" onClick={onClose} aria-label="Fechar"><X size={18} /></button></div>
+        <ol className="dh-howto">
+          <li><b>Entre na sala</b> com o PIN do professor (ou crie uma partida, se for o professor).</li>
+          <li><b>Leia a situação-problema</b> com atenção: ela traz as pistas do documento que você vai procurar.</li>
+          <li><b>Procure navegando pelas pastas</b> — não há busca: siga os nomes (tipo, assunto, setor, ano e versão) e as pistas de classificação.</li>
+          <li><b>Abra o documento certo</b> para marcar pontos. Quem acha primeiro ganha mais: 1º lugar vale 1000 pontos, 2º vale 900, e assim por diante.</li>
+          <li><b>Cuidado com os erros:</b> cada documento errado aberto tira 50 pontos. Abrir o mesmo arquivo errado duas vezes só conta uma vez.</li>
+          <li><b>São até 10 rodadas.</b> Vence quem somar mais pontos; em empate, contam menos erros e menor tempo total.</li>
+          <li><b>Foto de perfil é opcional:</b> busque uma imagem na web ou envie uma foto — ela aparece no pódio final.</li>
+        </ol>
+        <p className="dh-muted">O professor controla o início, a pausa e o avanço das rodadas, e pode bloquear entradas ou remover participantes.</p>
+        <button type="button" className="dh-btn primary full" onClick={onClose}>Entendi, vamos jogar</button>
+      </section>
+    </div>
+  );
+}
 
 const PIN_ERRORS = ['not_found', 'full', 'locked', 'started', 'finished'];
 const NICK_ERRORS = ['nick', 'duplicate'];
 
-export default function Home({ connected, presetCode, onClearPreset, onCreate, onJoin, error }) {
+export default function Home({ connected, presetCode, onClearPreset, onCreate, onJoin, onCreateSandbox, error }) {
   const [code, setCode] = useState(presetCode || '');
   const [nick, setNick] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.nick') || ''; } catch { return ''; } });
   const [avatar, setAvatar] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.avatar') || ''; } catch { return ''; } });
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [sandbox, setSandbox] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [fixedRoom, setFixedRoom] = useState(() => {
+    try { return { enabled: false, pin: '', ...JSON.parse(localStorage.getItem('drive-hunt-ged.fixed-room') || '{}') }; }
+    catch { return { enabled: false, pin: '' }; }
+  });
+  const [fixedPinError, setFixedPinError] = useState('');
   const pinRef = useRef(null); const nickRef = useRef(null);
   const fromLink = Boolean(presetCode) && code === presetCode;
 
@@ -29,7 +59,20 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
     try { localStorage.setItem('drive-hunt-ged.nick', nick.trim()); } catch { /* ignore */ }
     await onJoin(code, nick.trim(), avatar || undefined); setBusy(false);
   };
-  const create = async () => { setCreating(true); await onCreate(); setCreating(false); };
+  useEffect(() => {
+    try { localStorage.setItem('drive-hunt-ged.fixed-room', JSON.stringify(fixedRoom)); } catch { /* ignore */ }
+  }, [fixedRoom]);
+
+  const create = async () => {
+    if (fixedRoom.enabled && !/^\d{6}$/.test(fixedRoom.pin)) {
+      setFixedPinError('Digite um PIN com 6 números para fixar nesta turma.');
+      return;
+    }
+    setFixedPinError('');
+    setCreating(true);
+    try { await onCreate(fixedRoom.enabled ? fixedRoom.pin : null); }
+    finally { setCreating(false); }
+  };
 
   return (
     <main className="dh-entry">
@@ -67,7 +110,23 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
       </form>
 
       <div className="dh-or"><span>é professor?</span></div>
-      <button type="button" className="dh-btn ghost full" onClick={create} disabled={!connected || creating}><Monitor size={18} aria-hidden="true" /> {creating ? 'Criando…' : 'Criar partida'}</button>
+      <section className="dh-fixed-room" aria-label="PIN fixo da turma">
+        <label className="dh-fixed-toggle">
+          <input type="checkbox" checked={fixedRoom.enabled} onChange={(e) => { setFixedPinError(''); setFixedRoom((s) => ({ ...s, enabled: e.target.checked })); }} />
+          <span><b><QrCode size={17} /> Usar PIN e QR Code fixos</b><small>Reutilize o mesmo acesso nas próximas partidas desta turma.</small></span>
+        </label>
+        {fixedRoom.enabled && <div className="dh-fixed-pin">
+          <label htmlFor="fixed-pin">PIN permanente da turma</label>
+          <input id="fixed-pin" className="dh-input pin" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={fixedRoom.pin} aria-invalid={Boolean(fixedPinError)} onChange={(e) => { setFixedPinError(''); setFixedRoom((s) => ({ ...s, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })); }} />
+          <small>O QR Code gerado na sala continuará funcionando com esse PIN, desde que o endereço do jogo não mude.</small>
+        </div>}
+        {fixedPinError && <p className="dh-error" role="alert">{fixedPinError}</p>}
+      </section>
+      <button type="button" className="dh-btn ghost full dh-create-btn" onClick={create} disabled={!connected || creating || (fixedRoom.enabled && fixedRoom.pin.length !== 6)}><Monitor size={18} aria-hidden="true" /> {creating ? 'Criando…' : fixedRoom.enabled ? 'Criar sala com PIN fixo' : 'Criar partida'}</button>
+      <button type="button" className="dh-btn ghost full dh-sandbox-btn" onClick={() => setSandbox(true)} disabled={!connected}><FlaskConical size={18} aria-hidden="true" /> Modo teste com bots</button>
+      <button type="button" className="dh-btn ghost full dh-help-btn" onClick={() => setHelp(true)}><HelpCircle size={18} aria-hidden="true" /> Como jogar</button>
+      {help && <HowToPlay onClose={() => setHelp(false)} />}
+      {sandbox && <SandboxSetup connected={connected} onCreate={onCreateSandbox} onClose={() => setSandbox(false)} />}
       {picking && <AvatarPicker onClose={() => setPicking(false)} onPick={(url) => { setAvatar(url); try { localStorage.setItem('drive-hunt-ged.avatar', url); } catch { /* ignore */ } setPicking(false); }} />}
     </main>
   );
