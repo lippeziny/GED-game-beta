@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, Clock, Copy, Hourglass, Info, Lightbulb, LogOut, Trophy } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, CircleAlert, Clock, Copy, Hourglass, Info, Lightbulb, LogOut, Trophy } from 'lucide-react';
 import Explorer from '../components/Explorer.jsx';
 import PreviewPane from '../components/DocViewer.jsx';
 import { RoundResults, Standings } from '../components/Ranking.jsx';
@@ -45,11 +45,12 @@ function Result({ v }) {
 export default function Player({ game, timer, debugScreen = null, debugMode = false }) {
   const v = game.view;
   const [doc, setDoc] = useState(null); // { file, path, verdict }
+  const [sitOpen, setSitOpen] = useState(false); // dicas abertas a partir da situação-problema
   const guard = useRef(false);
   const screenRef = useRef({ path: [], view: 'list' });
   const docRef = useRef(null);
   docRef.current = doc;
-  useEffect(() => { setDoc(null); guard.current = false; }, [v?.level, v?.phase === 'lobby']);
+  useEffect(() => { setDoc(null); setSitOpen(false); guard.current = false; }, [v?.level, v?.phase === 'lobby']);
   // Depuração (spectate): relata pasta atual + documento aberto ao servidor,
   // para o professor ver esta tela. Só com DEBUG_SPECTATE=1 (v.debugSpectate).
   const sendScreen = (previewDoc) => {
@@ -78,7 +79,7 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
     if (debugMode || !game.requestHint) return;
     const res = await game.requestHint();
     if (!res.ok) game.toast(res.error);
-    else if (res.stage === 3) game.toast('Dica final revelada: nome do arquivo exibido acima.');
+    else { setSitOpen(true); if (res.stage === 3) game.toast('Dica final revelada: nome do arquivo exibido acima.'); }
   };
   const copyLink = async () => {
     const link = inviteUrl(v.code, v.publicUrl);
@@ -137,7 +138,7 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
     <main className="dh-stage play">
       {v.phase === 'paused' && <div className="dh-pause" role="alert"><h1>Partida pausada</h1><p>O professor pausou o jogo. O cronômetro está parado.</p></div>}
       <header className="dh-playbar">
-        <div><span className="dh-tag">Rodada {v.level} de {v.totalLevels} · {c.difficulty}</span><h1>Encontre o documento</h1><p>A situação-problema já foi exibida. Explore as pastas e confira os nomes dos arquivos.</p></div>
+        <div><span className="dh-tag">Rodada {v.level} de {v.totalLevels} · {c.difficulty}</span><h1>Encontre o documento</h1></div>
         <div className="dh-play-metrics">
           <span className={`dh-chip ${timer.remainingMs < 15000 ? 'low' : ''}`} role="timer" aria-label="Tempo restante" title="Tempo restante"><Hourglass size={16} />{fmtClock(timer.remainingMs)}</span>
           <span className="dh-chip" aria-label="Seu tempo de procura" title="Seu tempo de procura"><Clock size={16} />{fmtSeconds(timer.elapsedMs)}</span>
@@ -146,22 +147,44 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
           <button type="button" className="dh-btn ghost" onClick={leaveRoom} aria-label="Sair da sala"><LogOut size={16} /> Sair</button>
         </div>
       </header>
-      <section className="dh-hints" aria-label="Dicas">
-        <div className="dh-hints-head">
-          <strong><Lightbulb size={16} /> Dicas {me.hintPenalty > 0 && <span className="dh-hint-discount">desconto de -{me.hintPenalty} pts nesta rodada</span>}</strong>
-          {!debugMode && (me.hintsStage || 0) < 3 && (
-            <button type="button" className="dh-btn ghost dh-hint-btn" disabled={v.phase === 'paused'} onClick={askHint}>
-              Pedir {(me.hintsStage || 0) === 2 ? 'dica final' : `dica ${(me.hintsStage || 0) + 1}`} (-{(c.hintCosts || [50, 100, 300])[me.hintsStage || 0]} pts)
-            </button>
-          )}
-        </div>
-        {(c.hints || []).length > 0
-          ? (c.hints || []).map((h) => (
-            <p key={h.stage} className={`dh-hint-line ${h.stage === 3 ? 'final' : ''}`} role="status">
-              <strong>{h.label}:</strong> {h.stage === 3 ? <code>{h.text}</code> : h.text} <small>(-{h.cost} pts)</small>
-            </p>
-          ))
-          : <p className="dh-hint-empty">Sem dicas ainda. Cada dica revelada desconta pontos da rodada — a dica final, que mostra o nome do arquivo, desconta mais.</p>}
+      <section className="dh-situation" aria-label="Situação-problema">
+        <button
+          type="button"
+          className="dh-situation-toggle"
+          aria-expanded={sitOpen}
+          aria-controls="dh-hints-panel"
+          onClick={() => setSitOpen((o) => !o)}
+          title="Toque para ver as dicas"
+        >
+          <span className="dh-situation-top">
+            <span className="dh-tag">Situação-problema</span>
+            <span className="dh-situation-hintchip">
+              <Lightbulb size={14} aria-hidden="true" />
+              {(c.hints || []).length ? `${(c.hints || []).length} dica${(c.hints || []).length > 1 ? 's' : ''} revelada${(c.hints || []).length > 1 ? 's' : ''} · -${me.hintPenalty} pts` : 'Toque para ver as dicas'}
+              {sitOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+            </span>
+          </span>
+          <span className="dh-situation-text">{c.situation}</span>
+        </button>
+        {sitOpen && (
+          <div className="dh-hints" id="dh-hints-panel" aria-label="Dicas">
+            <div className="dh-hints-head">
+              <strong><Lightbulb size={16} /> Dicas {me.hintPenalty > 0 && <span className="dh-hint-discount">desconto de -{me.hintPenalty} pts nesta rodada</span>}</strong>
+              {!debugMode && (me.hintsStage || 0) < 3 && (
+                <button type="button" className="dh-btn ghost dh-hint-btn" disabled={v.phase === 'paused'} onClick={askHint}>
+                  Pedir {(me.hintsStage || 0) === 2 ? 'dica final' : `dica ${(me.hintsStage || 0) + 1}`} (-{(c.hintCosts || [50, 100, 300])[me.hintsStage || 0]} pts)
+                </button>
+              )}
+            </div>
+            {(c.hints || []).length > 0
+              ? (c.hints || []).map((h) => (
+                <p key={h.stage} className={`dh-hint-line ${h.stage === 3 ? 'final' : ''}`} role="status">
+                  <strong>{h.label}:</strong> {h.stage === 3 ? <code>{h.text}</code> : h.text} <small>(-{h.cost} pts)</small>
+                </p>
+              ))
+              : <p className="dh-hint-empty">Sem dicas ainda. Cada dica revelada desconta pontos da rodada — a dica final, que mostra o nome do arquivo, desconta mais.</p>}
+          </div>
+        )}
       </section>
       {game.tree?.level === v.level
         ? <Explorer root={game.tree.root} onOpenFile={openFile} disabled={debugMode ? false : v.phase === 'paused'} selectedId={doc?.file.id || (debugMode ? debugScreen?.preview?.fileId : undefined)} onScreen={debugMode ? undefined : handleScreen} initialPathNames={debugMode ? debugScreen?.path : undefined} side={doc && !debugMode ? <PreviewPane file={doc.file} path={doc.path} verdict={doc.verdict} onClose={() => setDoc(null)} /> : debugMode && debugScreen?.preview && findFileNode(game.tree.root, debugScreen.preview.fileId) ? <PreviewPane file={findFileNode(game.tree.root, debugScreen.preview.fileId)} path={(debugScreen.preview.pathNames || []).map((n) => ({ n }))} verdict={debugScreen.preview.verdict} onClose={() => {}} /> : undefined} />

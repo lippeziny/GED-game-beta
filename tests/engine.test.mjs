@@ -567,3 +567,15 @@ test('ícone obrigatório: personagem genérico automático, escolhido válido e
   assert.equal(hv.players.find((p) => p.nick === 'Beto').av, 'icon:panda');
   assert.ok(hv.players.every((p) => p.av && p.av.startsWith('icon:') === (p.nick !== 'Ana' ? true : true)));
 });
+
+test('situação-problema disponível durante a busca (o jogador a consulta ao vivo)', () => {
+  const s = setup(); const a = s.join('Ana'); s.go(); s.advance(1000); // playing
+  const pv = s.eng.playerView(s.room, a.player);
+  assert.equal(pv.phase, 'playing');
+  assert.ok(pv.challenge.situation.length > 40, 'situação visível durante a procura');
+  assert.match(pv.challenge.situation, /mais atual|mais recente|versão atualizada/);
+  assert.deepEqual(pv.challenge.hints, []); // dicas só após pedir (pela situação)
+  assert.equal(pv.challenge.fileName, null); // situação não revela o arquivo
+  const hv = s.eng.hostView(s.room);
+  assert.equal(hv.challenge.situation, pv.challenge.situation); // mesma situação no telão
+});

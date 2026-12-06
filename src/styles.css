@@ -581,3 +581,61 @@ body{transition:background-color .25s ease}
 .dh-podium-replay:hover{background:rgba(18,14,38,.95)}
 @media(max-width:640px){.dh-podiumshow{aspect-ratio:4/5;border-radius:18px}}
 .dh-stage.final .dh-podiumshow{width:min(1240px,100%)}
+
+/* ===== Remodelação v2.1 — sistema de movimento e superfícies =====
+   Tokens de easing (curvas fortes, sem ease-in em UI), transições só de
+   transform/opacity/cor, entradas curtas com stagger e superfícies mais
+   disciplinadas em volta dos momentos de destaque (PIN/QR e pódio). */
+:root{
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --ease-in-out:cubic-bezier(0.77,0,0.175,1);
+  --dur-press:140ms; --dur-ui:200ms; --dur-enter:280ms;
+}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--pri) 55%,transparent);outline-offset:2px;border-radius:6px}
+@keyframes dhStageIn{from{opacity:0;transform:translateY(10px) scale(.995)}to{opacity:1;transform:none}}
+.dh-stage{animation:dhStageIn var(--dur-enter) var(--ease-out)}
+@keyframes dhRiseIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.dh-entry>*{animation:dhRiseIn .32s var(--ease-out) both}
+.dh-entry>*:nth-child(2){animation-delay:45ms}.dh-entry>*:nth-child(3){animation-delay:90ms}
+.dh-entry>*:nth-child(4){animation-delay:135ms}.dh-entry>*:nth-child(5){animation-delay:180ms}
+.dh-btn{transition:transform var(--dur-press) var(--ease-out),background-color var(--dur-ui) var(--ease-out),border-color var(--dur-ui) var(--ease-out),box-shadow var(--dur-ui) var(--ease-out),opacity var(--dur-ui) var(--ease-out)}
+.dh-btn:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){
+  .dh-btn:hover{transform:translateY(-1px)}
+  .dh-btn:active{transform:scale(.97)}
+  .dh-charbtn:hover{transform:translateY(-2px)}
+  .dh-situation-toggle:hover{border-color:#e8c766}
+}
+.dh-charbtn{transition:transform var(--dur-ui) var(--ease-out),border-color var(--dur-ui) var(--ease-out),background-color var(--dur-ui) var(--ease-out)}
+.dh-panel,.dh-hints,.dh-resultcard{border-radius:18px}
+.dh-panel{box-shadow:0 1px 2px rgba(16,12,40,.05),0 12px 28px -18px rgba(16,12,40,.28)}
+@keyframes dhRowIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.dh-row-in{animation:dhRowIn .3s var(--ease-out) both}
+@keyframes dhHeroFloat{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-5px) rotate(2deg)}}
+.dh-hero-ico{animation:dhHeroFloat 3.2s var(--ease-in-out) infinite alternate}
+
+/* Placar: medalhas e tintas suaves para o top-3, sem gritar no resto. */
+.dh-rank .dh-pos{min-width:44px;text-align:center;border-radius:999px;padding:3px 8px;background:var(--soft);font-variant-numeric:tabular-nums}
+.dh-leaderboard tbody tr:nth-child(1){background:linear-gradient(90deg,rgba(255,201,60,.22),transparent 72%)}
+.dh-leaderboard tbody tr:nth-child(2){background:linear-gradient(90deg,rgba(160,170,190,.20),transparent 72%)}
+.dh-leaderboard tbody tr:nth-child(3){background:linear-gradient(90deg,rgba(217,146,60,.20),transparent 72%)}
+.dh-leaderboard tbody tr:first-child .dh-lb-pos{color:#9a6b00}
+.dh-lb-move.up{background:var(--okbg);border-radius:999px;padding:2px 7px}
+.dh-lb-move.down{background:color-mix(in srgb,var(--bad) 12%,transparent);border-radius:999px;padding:2px 7px}
+
+/* Situação-problema visível durante a busca — clique abre as dicas. */
+.dh-situation{display:grid;gap:0;background:var(--card);border:1px solid var(--line);border-left:5px solid #e8b93c;border-radius:18px;box-shadow:0 1px 2px rgba(16,12,40,.05),0 12px 28px -18px rgba(16,12,40,.28);overflow:hidden}
+.dh-situation-toggle{display:grid;gap:8px;width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:14px 16px;cursor:pointer;font:inherit;transition:border-color var(--dur-ui) var(--ease-out),background-color var(--dur-ui) var(--ease-out)}
+.dh-situation-toggle:active{transform:scale(.995)}
+.dh-situation-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dh-situation-hintchip{display:inline-flex;align-items:center;gap:5px;font-size:.78rem;font-weight:800;color:#8a5f00;background:#fff3cf;border:1px solid #ecd28a;border-radius:999px;padding:4px 10px}
+.dh-situation-text{font-size:1.02rem;line-height:1.55;font-weight:650}
+.dh-situation .dh-hints{border:0;border-top:1px dashed var(--line);border-radius:0;box-shadow:none;background:color-mix(in srgb,var(--soft) 55%,transparent)}
+.dh-proj-situation{flex-basis:100%;margin:2px 0 0;font-size:1.06rem;line-height:1.45;color:var(--mut);font-style:italic}
+@media(prefers-reduced-motion:reduce){
+  .dh-stage,.dh-entry>*,.dh-row-in{animation-name:dhFadeOnly}
+  .dh-hero-ico{animation:none}
+  .dh-btn:active,.dh-situation-toggle:active{transform:none}
+}
+@keyframes dhFadeOnly{from{opacity:0}to{opacity:1}}

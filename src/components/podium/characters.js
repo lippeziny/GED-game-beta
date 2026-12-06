@@ -203,8 +203,15 @@ export function drawCharacter(ctx, opts) {
   ctx.globalAlpha = alpha;
 
   // sombra projetada no chão (encolhe quando pula)
-  ctx.fillStyle = `rgba(10,6,30,${0.32 - Math.min(0.16, jump / (70 * u))}`;
+  ctx.fillStyle = `rgba(10,6,30,${0.32 - Math.min(0.16, jump / (70 * u))})`;
   ellipse(ctx, x, groundY + 2 * u, (22 - jump / (14 * u)) * u, 6 * u);
+
+  // squash & stretch: estica no salto, achata no pouso (ancorado nos pés)
+  const stretch = excited * Math.min(0.13, Math.abs(jump) / (280 * u));
+  ctx.save();
+  ctx.translate(x, groundY);
+  ctx.scale(1 - stretch * 0.55, 1 + stretch);
+  ctx.translate(-x, -groundY);
 
   // pernas articuladas + sapatos
   ctx.lineCap = 'round';
@@ -284,7 +291,8 @@ export function drawCharacter(ctx, opts) {
     drawCrown(ctx, x + headR * 0.18, headCY - headR * 1.02, headR * 1.25, bounce);
   }
 
-  ctx.restore();
+  ctx.restore(); // desfaz squash & stretch
+  ctx.restore(); // desfaz alpha global
 
   // etiqueta flutuante com o nome (acompanha o salto, sem sobrepor a cabeça)
   if (opts.name) {

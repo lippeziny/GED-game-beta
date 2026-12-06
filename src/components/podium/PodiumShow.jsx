@@ -9,8 +9,24 @@ import { ParticleSystem } from './particles.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const easeOut = (v) => 1 - Math.pow(1 - clamp01(v), 3);
-const easeOutBack = (v) => { const c = clamp01(v); const s = 1.70158; return 1 + (s + 1) * Math.pow(c - 1, 3) + s * Math.pow(c - 1, 2); };
+const easeInOut = (v) => { const c = clamp01(v); return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2; };
+// "Spring" de entrada (overshoot curto, como Easing.spring do Remotion): entra
+// com leve ultrapassagem — reservado a este momento raro de comemoração.
+const springOut = (v) => { const c = clamp01(v); const s = 1.70158; return 1 + (s + 1) * Math.pow(c - 1, 3) + s * Math.pow(c - 1, 2); };
 const lerp = (a, b, t) => a + (b - a) * t;
+// interpolate(): mesmo espírito do Remotion — mapeia o tempo (frames→segundos
+// aqui) entre marcos da timeline, sempre com clamp nas pontas.
+function interpolate(t, input, output, easing = easeOut) {
+  return lerp(output[0], output[1], easing(clamp01((t - input[0]) / (input[1] - input[0]))));
+}
+// Roteiro da cena (segundos): apresentação → revelação → multidão → festa → zoom.
+const TIMELINE = {
+  podium: [0, 1.6],
+  reveal: [1.9, 4.2],
+  crowd: [4.2, 7],
+  party: [7, 10],
+  zoom: [10, 12],
+};
 const frac = (v) => v - Math.floor(v);
 
 function avatarOf(row) {
@@ -123,7 +139,7 @@ export default function PodiumShow({ rows = [], code = '' }) {
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // câmera: aproxima suavemente o pódio nos últimos 2 s do roteiro
-      const zoom = 1 + easeOut(clamp01((t - 10) / 2)) * 0.14;
+      const zoom = interpolate(t, TIMELINE.zoom, [1, 1.14], easeInOut);
       const podiumBaseY0 = h * (landscape ? 0.82 : 0.64);
       if (zoom !== 1) {
         ctx.translate(w / 2, podiumBaseY0 - 110 * S);
@@ -192,7 +208,7 @@ export default function PodiumShow({ rows = [], code = '' }) {
       ctx.fillText('D R I V E   H U N T   G E D', w / 2, 58 * S + titleSize * 0.72);
 
       // fogos (fundo, atrás do pódio)
-      if (t > nextFirework && (t < 11 || Math.random() < dt * 0.3)) {
+      if (t > nextFirework && (t < TIMELINE.party[1] + 1 || Math.random() < dt * 0.3)) {
         particles.launchFirework(w, h);
         if (Math.random() < 0.4) particles.launchFirework(w, h);
         nextFirework = t + (reduced ? 2.4 : 0.85 + Math.random() * 0.8);
@@ -201,7 +217,7 @@ export default function PodiumShow({ rows = [], code = '' }) {
       particles.drawFireworks(ctx);
 
       // ---------- pódio ----------
-      const podIn = easeOut(clamp01(t / 1.6));
+      const podIn = interpolate(t, TIMELINE.podium, [0, 1], easeOut);
       const baseY = lerp(podiumBaseY0 + 70 * S, podiumBaseY0, podIn);
       const bw = Math.min(w * 0.26, 215 * S);
       const heights = { 1: 132 * S, 2: 94 * S, 3: 76 * S };
@@ -214,15 +230,15 @@ export default function PodiumShow({ rows = [], code = '' }) {
       const imgOf = (row) => imagesRef.current.get(row.id) || null;
       for (const row of winners) {
         const place = row.pos || winners.indexOf(row) + 1;
-        const delay = place === 3 ? 1.9 : place === 2 ? 2.5 : 3.1;
+        const delay = TIMELINE.reveal[0] + (place === 3 ? 0 : place === 2 ? 0.55 : 1.05);
         const p = clamp01((t - delay) / 0.8);
         if (p <= 0) continue;
-        const pe = easeOutBack(p);
+        const pe = springOut(p);
         const topY = tops[place];
         const feetY = lerp(topY + 150 * S, topY, Math.min(1, pe)) - Math.sin(Math.PI * clamp01(p)) * 44 * S;
         const charH = (place === 1 ? 162 : 144) * S;
         const seed = hashSeed(row.id || row.nick);
-        const champExtra = place === 1 && t > 7 ? Math.max(0, Math.sin((t % 2) * Math.PI)) * 24 * S * motion : 0;
+        const champExtra = place === 1 && t >= TIMELINE.party[0] ? Math.max(0, Math.sin((t % 2) * Math.PI)) * 24 * S * motion : 0;
         const jump = (Math.abs(Math.sin(t * (2.6 + seed) + seed * 30)) * (place === 1 ? 20 : 15) * S * motion + champExtra) * pe;
         drawCharacter(ctx, {
           x: cxOf(place), feetY: feetY - jump * 0, height: charH, t, seed,
@@ -232,7 +248,7 @@ export default function PodiumShow({ rows = [], code = '' }) {
           labelPx: Math.max(13, 17 * S),
         });
         if (place === 1) { champPos.x = cxOf(place); champPos.y = feetY - charH; }
-        if (place === 1 && t > 6.5 && Math.random() < dt * 2.2) particles.glint(cxOf(place), feetY - charH * 0.95, S);
+        if (place === 1 && t >= TIMELINE.crowd[1] - 0.5 && Math.random() < dt * 2.2) particles.glint(cxOf(place), feetY - charH * 0.95, S);
       }
 
       // ---------- multidão (demais jogadores) ----------
@@ -252,7 +268,7 @@ export default function PodiumShow({ rows = [], code = '' }) {
           const cIdx = idx % cols;
           const x = w / 2 + (cIdx - (inRow - 1) / 2) * cellW;
           const feetY = areaTop + rIdx * cellH + cellH - 4 * S;
-          const delay = 4.2 + (idx % 12) * 0.07 + rIdx * 0.18;
+          const delay = TIMELINE.crowd[0] + (idx % 12) * 0.07 + rIdx * 0.18;
           const p = clamp01((t - delay) / 0.55);
           if (p <= 0) return;
           const seed = hashSeed(row.id || row.nick);

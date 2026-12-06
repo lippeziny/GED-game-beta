@@ -151,6 +151,7 @@ function Round({ v, game, timer }) {
       <section className="dh-proj-objective" aria-label="Progresso da turma">
         <strong>Encontrem o documento — {v.progress.found} de {v.progress.of} já encontraram</strong>
         <span>{v.progress.of - v.progress.found} ainda procurando…</span>
+        <p className="dh-proj-situation">“{c.situation}”</p>
       </section>
       <div className="dh-progress proj-bar" role="progressbar" aria-valuemin={0} aria-valuemax={v.progress.of} aria-valuenow={v.progress.found} aria-label="Participantes que encontraram"><i style={{ width: `${pct}%` }} /><span>{v.progress.found} de {v.progress.of} encontraram</span></div>
       <Controls v={v} game={game} />
@@ -241,6 +242,7 @@ function DebugPhone({ data, timer }) {
   return (
     <div className="dh-phone-body">{head}
       <p className="dh-phone-where"><Clock size={13} /> {fmtClock(timer.remainingMs)} · erros: <b>{me.errors}</b>{me.hintPenalty > 0 ? <> · dicas: <b>-{me.hintPenalty} pts</b></> : null}{screen?.path?.length ? <> · pasta: <b>{screen.path.join(' › ')}</b></> : null}</p>
+      {v.challenge?.situation && <p className="dh-phone-hint"><strong>Situação-problema:</strong> {v.challenge.situation}</p>}
       {(v.challenge?.hints || []).map((h) => <p key={h.stage} className="dh-phone-hint"><strong>{h.label}:</strong> {h.stage === 3 ? <code>{h.text}</code> : h.text}</p>)}
       {data.tree?.root
         ? <Explorer root={data.tree.root} onOpenFile={() => {}} disabled={false} initialPathNames={screen?.path} side={previewFile ? <PreviewPane file={previewFile} path={(screen.preview.pathNames || []).map((n) => ({ n }))} verdict={screen.preview.verdict} onClose={() => {}} /> : undefined} />

@@ -59,8 +59,8 @@ export function RoundResults({ rows, meId }) {
   if (!rows.length) return <p className="dh-muted">Ninguém encontrou o documento nesta rodada.</p>;
   return (
     <ol className="dh-rank">
-      {rows.map((r) => (
-        <li key={r.playerId} className={r.playerId === meId ? 'me' : ''}>
+      {rows.map((r, i) => (
+        <li key={r.playerId} className={`dh-row-in ${r.playerId === meId ? 'me' : ''}`} style={{ animationDelay: `${Math.min(i * 35, 350)}ms` }}>
           <span className="dh-pos">{r.place}º</span><span className="dh-who">{r.nick}{r.playerId === meId && <em> (você)</em>}</span>
           <span className="dh-last">+{r.points}</span><span className="dh-time">{fmtSeconds(r.elapsedMs)}</span><span className="dh-err">{plural(r.errors ?? 0, 'erro', 'erros')}{r.hintPenalty > 0 ? ` · -${r.hintPenalty} dicas` : ''}</span><span />
         </li>
