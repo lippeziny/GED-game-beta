@@ -9,6 +9,11 @@ export const DEFAULT_POINTS = [1000, 900, 800, 700, 600];
 export const MIN_POINTS = 100; // piso para colocações além da tabela
 export const POINTS_STEP = 50; // decréscimo por colocação após a tabela
 export const ERROR_PENALTY = 50; // pontos descontados por documento errado aberto (configurável)
+// Dicas pedidas durante a busca: Dica 1, Dica 2 e Dica final (revela o nome do
+// arquivo, por isso desconta bem mais). O desconto é aplicado sobre a
+// pontuação da rodada, nunca sobre o total já conquistado.
+export const HINT_COSTS = [50, 100, 300];
+export const hintPenaltyForStage = (stage, costs = HINT_COSTS) => costs.slice(0, Math.max(0, Math.min(3, stage | 0))).reduce((a, b) => a + b, 0);
 
 export const LEVEL_META = [
   { level: 1, title: 'Introdução', difficulty: 'Muito fácil', color: 'easy' },
@@ -30,9 +35,10 @@ export function pointsForPlace(place, table = DEFAULT_POINTS) {
   return Math.max(MIN_POINTS, last - (place - table.length) * POINTS_STEP);
 }
 
-// Pontos da rodada: colocação (tempo) menos penalidade por erros, com piso para quem concluiu.
-export function scoreFor(place, errors, table = DEFAULT_POINTS, penalty = ERROR_PENALTY) {
-  return Math.max(MIN_POINTS, pointsForPlace(place, table) - Math.max(0, errors) * penalty);
+// Pontos da rodada: colocação (tempo) menos penalidades por erros e por dicas
+// reveladas, com piso para quem concluiu.
+export function scoreFor(place, errors, table = DEFAULT_POINTS, penalty = ERROR_PENALTY, hintPenalty = 0) {
+  return Math.max(MIN_POINTS, pointsForPlace(place, table) - Math.max(0, errors) * penalty - Math.max(0, hintPenalty));
 }
 
 export function formatMs(ms = 0) {
@@ -45,14 +51,14 @@ export const ROUND_SECONDS = [90, 120, 150, 180, 210, 240, 270, 300, 330, 360];
 
 // Dicas educativas exibidas após cada rodada (feedback de GED).
 export const TIPS = [
-  'Hierarquia de pastas: o caminho (Setor › Área › Ano) já diz muito sobre o conteúdo antes de abrir o arquivo.',
-  'Organização por departamento: cada documento pertence a um setor responsável, indicado na pasta e no nome.',
-  'Classificação documental: o tipo (CONTRATO, ATA, RELATORIO…) e o assunto compõem o início do nome do arquivo.',
-  'Padronização: TIPO_ASSUNTO_SETOR_ANO_VERSÃO. Seguir o padrão permite localizar e ordenar sem depender de busca.',
-  'Controle de versões: V01, V02, V03… Quase sempre a versão mais alta e sem “RASCUNHO” é a vigente, mas confirme o que foi pedido.',
-  'Rascunho não é versão final: sufixos como RASCUNHO e REVISAO indicam documentos ainda em elaboração.',
+  'Hierarquia de pastas: o caminho Setor › Assunto › Tipo Documental já diz muito sobre o conteúdo antes de abrir o arquivo.',
+  'Organização por setor: cada documento pertence a um setor responsável, indicado na pasta e no nome.',
+  'Classificação documental: o tipo e o assunto compõem o nome do arquivo — use os dois para filtrar as pastas.',
+  'Padronização: AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT. Seguir o padrão permite localizar e ordenar sem depender de busca.',
+  'Controle de versões: V01, V02, V03… Quase sempre a versão mais alta e final é a vigente, mas confirme o que foi pedido.',
+  'Rascunho não é versão final: documentos em revisão/rascunho indicam materiais ainda em elaboração.',
   'Nomes fora do padrão (hífens, “v1”, “(cópia)”) são sinais de duplicatas e dificultam a gestão documental.',
-  'Mesmo assunto, setores diferentes: o código do setor no nome evita confundir documentos parecidos.',
+  'Mesmo tipo, setores diferentes: a pasta do setor evita confundir documentos parecidos.',
   'Extensão importa: o mesmo documento pode existir em PDF (leitura/assinatura) e DOCX (edição) com finalidades distintas.',
   'Boas práticas: padronizar nomes, versionar, separar vigente de arquivo e definir responsáveis reduz erros e retrabalho.',
 ];

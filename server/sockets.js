@@ -206,6 +206,12 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       answer(ack, r);
     });
 
+    on('hint:request', (_p, ack) => {
+      const d = playerOf(socket);
+      if (!d) return answer(ack, { ok: false, error: 'Entre em uma sala primeiro.', code: 'auth' });
+      answer(ack, engine.requestHint(d.code, d.playerId, d.token));
+    });
+
     // ---- Depuração (spectate): só com DEBUG_SPECTATE=1 no servidor ----
     // O jogador relata a própria tela (pasta atual + documento aberto). Nada
     // disso é persistido nem enviado a outros jogadores: só ao professor.

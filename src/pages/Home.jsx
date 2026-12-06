@@ -12,9 +12,10 @@ function HowToPlay({ onClose }) {
         <ol className="dh-howto">
           <li><b>Entre na sala</b> com o PIN do professor (ou crie uma partida, se for o professor).</li>
           <li><b>Leia a situação-problema</b> com atenção: ela traz as pistas do documento que você vai procurar.</li>
-          <li><b>Procure navegando pelas pastas</b> — não há busca: siga os nomes (tipo, assunto, setor, ano e versão) e as pistas de classificação.</li>
+          <li><b>Procure navegando pelas pastas</b> — não há busca. A organização é <b>Setor › Assunto › Tipo Documental</b> e os arquivos seguem o padrão <code>AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT</code>: use data, tipo, assunto, ID e versão para eliminar as cópias.</li>
           <li><b>Abra o documento certo</b> para marcar pontos. Quem acha primeiro ganha mais: 1º lugar vale 1000 pontos, 2º vale 900, e assim por diante.</li>
           <li><b>Cuidado com os erros:</b> cada documento errado aberto tira 50 pontos. Abrir o mesmo arquivo errado duas vezes só conta uma vez.</li>
+          <li><b>Travou? Peça dica:</b> a Dica 1 tira 50 pontos, a Dica 2 tira 100, e a Dica final (mostra o nome do arquivo) tira 300 pontos da rodada.</li>
           <li><b>São até 10 rodadas.</b> Vence quem somar mais pontos; em empate, contam menos erros e menor tempo total.</li>
           <li><b>Foto de perfil é opcional:</b> busque uma imagem na web ou envie uma foto — ela aparece no pódio final.</li>
         </ol>

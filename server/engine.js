@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import {
   TOTAL_LEVELS, COUNTDOWN_MS, MAX_PLAYERS, NICK_MIN, NICK_MAX, DEFAULT_POINTS,
-  ROUND_SECONDS, TIPS, LEVEL_META, ERROR_PENALTY, scoreFor,
+  ROUND_SECONDS, TIPS, LEVEL_META, ERROR_PENALTY, HINT_COSTS, hintPenaltyForStage, scoreFor,
 } from '../shared/constants.js';
 import { buildLevel, pathNames } from './tree.js';
 
@@ -60,10 +60,11 @@ const safeEqual = (a, b) => {
 const fail = (error, code = 'invalid') => ({ ok: false, error, code });
 
 export class GameEngine {
-  constructor({ now = () => Date.now(), points = DEFAULT_POINTS, errorPenalty = ERROR_PENALTY, roundSeconds = ROUND_SECONDS, maxRooms = 300, onChange = () => {}, fixedPin = null, publicUrl = '', debugSpectate = false } = {}) {
+  constructor({ now = () => Date.now(), points = DEFAULT_POINTS, errorPenalty = ERROR_PENALTY, roundSeconds = ROUND_SECONDS, maxRooms = 300, onChange = () => {}, fixedPin = null, publicUrl = '', debugSpectate = false, hintCosts = HINT_COSTS } = {}) {
     this.now = now;
     this.points = points;
     this.errorPenalty = errorPenalty;
+    this.hintCosts = Array.isArray(hintCosts) && hintCosts.length === 3 && hintCosts.every((n) => Number.isFinite(n) && n >= 0) ? hintCosts.map(Number) : [...HINT_COSTS];
     this.roundSeconds = roundSeconds;
     this.maxRooms = maxRooms;
     this.onChange = onChange;
@@ -146,7 +147,7 @@ export class GameEngine {
       id: crypto.randomUUID(), token: secret(), nick: n.nick, key: n.key, online: true,
       isBot: Boolean(bot), skill: typeof skill === 'string' && skill ? skill : null,
       joinedAt: this.now(), order: room.players.length, eligibleFrom: room.phase === 'lobby' ? 1 : room.level + 1,
-      total: 0, totalMs: 0, results: [], wrong: {}, wrongIds: {}, removed: false,
+      total: 0, totalMs: 0, results: [], wrong: {}, wrongIds: {}, hints: {}, removed: false,
       avatar: av.avatar, av: av.avatar ? crypto.createHash('sha1').update(av.avatar).digest('hex').slice(0, 8) : null,
     };
     room.players.push(player);
@@ -396,6 +397,47 @@ export class GameEngine {
     room.phase = 'closed'; room.closedAt = this.now(); this._touch(room); return { ok: true };
   }
 
+  // ---------- Dicas progressivas do jogador ----------
+  // Estágio 1 e 2: textos temáticos da árvore. Estágio 3 ("dica final"):
+  // revela o nome completo do arquivo — por isso o desconto é bem maior.
+  // Pedir de novo no mesmo estágio não cobra em dobro (o desconto é derivado
+  // do estágio atual quando o jogador conclui).
+  hintStageOf(player, level) { return Math.max(0, Math.min(3, player?.hints?.[level] || 0)); }
+  hintPenaltyFor(player, level) { return hintPenaltyForStage(this.hintStageOf(player, level), this.hintCosts); }
+  _hintAt(room, stage) {
+    const tree = this._tree(room, room.round?.level ?? room.level);
+    if (stage >= 3) return tree.targetName;
+    return (tree.hints || [])[stage - 1] || null;
+  }
+  _revealedHints(room, player) {
+    const stage = this.hintStageOf(player, room.level);
+    const out = [];
+    for (let s = 1; s <= stage; s += 1) {
+      const text = this._hintAt(room, s);
+      if (text) out.push({ stage: s, label: s === 3 ? 'DICA FINAL' : `DICA ${s}`, text, cost: this.hintCosts[s - 1] });
+    }
+    return out;
+  }
+
+  requestHint(code, playerId, token) {
+    const room = this.getRoom(code);
+    if (!room) return fail('Sala não encontrada.', 'not_found');
+    const p = this._player(room, playerId);
+    if (!p || !safeEqual(p.token, token)) return fail('Sessão inválida.', 'auth');
+    if (!['question', 'countdown', 'playing', 'paused'].includes(room.phase)) return fail('As dicas só podem ser pedidas durante a rodada.', 'inactive');
+    const r = room.round;
+    if (!r || !r.participants.includes(p.id)) return fail('Você entrou durante esta rodada e jogará a partir da próxima.', 'spectator');
+    if (r.results.some((x) => x.playerId === p.id)) return fail('Você já encontrou o documento nesta rodada.', 'finished');
+    p.hints ||= {};
+    const current = this.hintStageOf(p, r.level);
+    const stage = Math.min(3, current + 1);
+    if (stage !== current) { p.hints[r.level] = stage; this._touch(room); }
+    return {
+      ok: true, stage, hint: this._hintAt(room, stage), cost: this.hintCosts[stage - 1],
+      hintPenalty: this.hintPenaltyFor(p, r.level), hints: this._revealedHints(room, p),
+    };
+  }
+
   // ---------- Ação do jogador ----------
   openDoc(code, playerId, token, fileId) {
     const room = this.getRoom(code);
@@ -420,7 +462,9 @@ export class GameEngine {
     const elapsedMs = this.elapsed(room);
     const place = r.results.length + 1;
     const errors = p.wrong[r.level] || 0;
-    const result = { playerId: p.id, nick: p.nick, level: r.level, elapsedMs, place, errors, points: scoreFor(place, errors, this.points, this.errorPenalty) };
+    const hintsStage = this.hintStageOf(p, r.level);
+    const hintPenalty = this.hintPenaltyFor(p, r.level);
+    const result = { playerId: p.id, nick: p.nick, level: r.level, elapsedMs, place, errors, hints: hintsStage, hintPenalty, points: scoreFor(place, errors, this.points, this.errorPenalty, hintPenalty) };
     r.results.push(result);
     p.results.push(result);
     p.total += result.points; p.totalMs += elapsedMs;
@@ -450,19 +494,22 @@ export class GameEngine {
     const list = this._active(room).slice().sort((a, b) => b.total - a.total || errs(a) - errs(b) || (a.totalMs - b.totalMs) || a.order - b.order);
     return list.map((p, i) => ({
       pos: i + 1, id: p.id, nick: p.nick, av: p.av, total: p.total, totalMs: p.totalMs, errors: errs(p), levelsDone: p.results.length, online: p.online, bot: Boolean(p.isBot),
+      hintsPenalty: Object.entries(p.hints || {}).reduce((acc, [lvl, st]) => acc + hintPenaltyForStage(st, this.hintCosts), 0),
       last: p.results.find((x) => x.level === room.level) || null,
     }));
   }
 
   // ---------- Visões (o que cada papel pode ver) ----------
-  _challenge(room, reveal) {
+  _challenge(room, reveal, viewer = null) {
     const r = room.round; if (!r) return null;
     const tree = this._tree(room, r.level); const meta = LEVEL_META[r.level - 1];
     const f = this._findFile(tree.root, tree.targetId);
     return {
       level: r.level, title: meta.title, difficulty: meta.difficulty, color: meta.color,
       description: tree.description, situation: tree.situation, clues: tree.clues,
-      fileName: reveal ? tree.targetName : null, // o nome só aparece depois da rodada
+      hints: viewer ? this._revealedHints(room, viewer) : [],
+      hintCosts: [...this.hintCosts],
+      fileName: reveal ? tree.targetName : null, // o nome só aparece depois da rodada (ou na dica final, só p/ quem pediu)
       path: reveal ? pathNames(tree.root, tree.targetId) : null, // onde o documento estava (só depois da rodada)
       file: { e: f.e, md: f.md, mt: f.mt, s: f.s },
     };
@@ -490,8 +537,8 @@ export class GameEngine {
     const ended = ['roundEnd', 'finished'].includes(room.phase);
     return {
       ...v, role: 'player', sandbox: Boolean(room.sandbox),
-      me: { id: player.id, nick: player.nick, av: player.av, total: player.total, totalMs: player.totalMs, errors: r && r.level === room.level ? (player.wrong[r.level] || 0) : 0, totalErrors: me?.errors ?? 0, pos: me?.pos ?? null, levelsDone: player.results.length, eligible: Boolean(inRound), waitingNext: !inRound && room.phase !== 'lobby' && room.phase !== 'finished', result: mine ? { ...mine } : null },
-      challenge: ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase) ? this._challenge(room, ended) : null,
+      me: { id: player.id, nick: player.nick, av: player.av, total: player.total, totalMs: player.totalMs, errors: r && r.level === room.level ? (player.wrong[r.level] || 0) : 0, totalErrors: me?.errors ?? 0, hintsStage: r ? this.hintStageOf(player, r.level) : 0, hintPenalty: r ? this.hintPenaltyFor(player, r.level) : 0, pos: me?.pos ?? null, levelsDone: player.results.length, eligible: Boolean(inRound), waitingNext: !inRound && room.phase !== 'lobby' && room.phase !== 'finished', result: mine ? { ...mine } : null },
+      challenge: ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase) ? this._challenge(room, ended, player) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
       roundResults: ended && r ? r.results.map((x) => ({ ...x })) : [],
       standings: ended ? this._standingsWithMovement(room) : room.showRanking ? st : st.filter((s) => s.id === player.id),
@@ -508,14 +555,14 @@ export class GameEngine {
       const inRound = r && r.participants.includes(p.id);
       let status = 'lobby';
       if (r && ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase)) status = res ? 'found' : inRound ? 'searching' : 'waiting';
-      return { id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot), status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, result: res ? { ...res } : null };
+      return { id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot), status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, hintsStage: r ? this.hintStageOf(p, r.level) : 0, hintPenalty: r ? this.hintPenaltyFor(p, r.level) : 0, result: res ? { ...res } : null };
     });
     return {
       ...v, role: 'host', players,
       challenge: r ? this._challenge(room, true) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
       roundResults: r ? r.results.map((x) => ({ ...x })) : [],
-      standings: ['roundEnd', 'finished'].includes(room.phase) ? this._standingsWithMovement(room) : this.standings(room), endReason: r?.endReason ?? null,
+      standings: r ? this._standingsWithMovement(room) : this.standings(room), endReason: r?.endReason ?? null,
       tip: r && room.phase === 'roundEnd' ? TIPS[r.level - 1] : null,
       history: Object.fromEntries(Object.entries(room.history)),
     };

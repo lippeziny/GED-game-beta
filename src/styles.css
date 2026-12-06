@@ -513,3 +513,47 @@ body{transition:background-color .25s ease}
 .dh-debug-minis{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .dh-debug-minis li{display:flex;justify-content:space-between;padding:6px 10px;border-radius:10px;background:var(--soft)}
 .dh-debug-minis li.me{background:var(--tint);font-weight:800}
+
+/* ===== Dicas progressivas do jogador ===== */
+.dh-hints{background:var(--card);border:1px dashed var(--pri2);border-radius:18px;padding:12px 14px;display:grid;gap:8px;box-shadow:0 8px 20px var(--shadow)}
+.dh-hints-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dh-hints-head strong{display:inline-flex;align-items:center;gap:7px}
+.dh-hint-discount{color:var(--bad);font-size:.8rem;font-weight:800}
+.dh-hint-btn{min-height:40px}
+.dh-hint-line{margin:0;background:var(--tip-bg);border:1px solid var(--tip-line);color:var(--tip-ink);border-radius:12px;padding:9px 12px;font-size:.88rem;line-height:1.45}
+.dh-hint-line.final{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-ink)}
+.dh-hint-line code{word-break:break-all;font-weight:800}
+.dh-hint-line small{color:var(--mut);font-weight:700;white-space:nowrap}
+.dh-hint-empty{margin:0;color:var(--mut);font-size:.85rem}
+.dh-chip.hint{border-color:#d89e00;color:#8a5f00;background:#fff8e1}
+.dh-phone-hint{margin:0;font-size:.78rem;background:var(--tip-bg);border:1px solid var(--tip-line);color:var(--tip-ink);border-radius:10px;padding:7px 10px;line-height:1.4}
+.dh-phone-hint code{word-break:break-all;font-weight:800}
+
+/* ===== Classificação ao vivo (telão do professor) ===== */
+.dh-proj-side{display:grid;gap:16px;align-content:start;min-width:0}
+.dh-live-panel{overflow:hidden}
+.dh-liveboard{display:grid;gap:10px}
+.dh-live-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dh-live-head .dh-live-pill{display:inline-flex;align-items:center;gap:6px}
+.dh-live-head .dh-live-pill i{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:dh-livepulse 1.2s ease-in-out infinite}
+@keyframes dh-livepulse{0%,100%{opacity:1}50%{opacity:.3}}
+.dh-live-leader{display:inline-flex;align-items:center;gap:6px;font-size:1rem}
+.dh-live-leader svg{color:#c18b16}
+.dh-live-rows{position:relative;list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:520px;overflow:auto}
+.dh-lb-live{display:grid;grid-template-columns:52px 34px minmax(0,1fr) 48px 52px 58px;gap:4px 9px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--soft);border:1px solid var(--line);min-height:50px;will-change:transform}
+.dh-lb-live.p1{background:linear-gradient(90deg,#fff3cf,var(--soft));border-color:#e8c766}
+.dh-lb-live.found{background:var(--okbg)}
+.dh-lb-live.off{opacity:.55}
+.dh-lb-pos{display:inline-flex;align-items:center;gap:3px;font-weight:900;font-variant-numeric:tabular-nums}
+.dh-lb-pos.pos1{color:#b07d10}.dh-lb-pos.pos2{color:#71808f}.dh-lb-pos.pos3{color:#a96c42}
+.dh-lb-who{display:grid;min-width:0;line-height:1.2}
+.dh-lb-who strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-lb-who small{color:var(--mut);font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-lb-move{display:inline-flex;align-items:center;gap:2px;font-size:.78rem;font-weight:900;justify-self:end}
+.dh-lb-move.up{color:var(--ok)}.dh-lb-move.down{color:var(--bad)}.dh-lb-move.same{color:var(--mut)}
+.dh-lb-lastpt{color:var(--ok);font-weight:800;font-size:.82rem;text-align:right}
+.dh-lb-live .dh-lb-total{text-align:right;font-weight:950;font-size:1.02rem;font-variant-numeric:tabular-nums}
+.dh-lb-empty{padding:14px;text-align:center;color:var(--mut)}
+.dh-question-leader{width:min(900px,100%);margin:0 auto;text-align:center;color:#ffffffd9;font-size:1rem}
+@media(prefers-reduced-motion:reduce){.dh-live-head .dh-live-pill i{animation:none!important}}
+@media(max-width:640px){.dh-lb-live{grid-template-columns:44px 34px minmax(0,1fr) 44px 52px}.dh-lb-lastpt{display:none}}

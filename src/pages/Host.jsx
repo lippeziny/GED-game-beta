@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Bug, Check, ChevronRight, Clock, Copy, Download, Eye, Lock, LockOpen, LogOut, Maximize, Monitor, Pause, Pin, Play, Plus, Power, Square, Trophy, UserX, Users, X } from 'lucide-react';
-import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
+import { LiveStandings, Podium, RoundResults, Standings } from '../components/Ranking.jsx';
 import { fmtClock, fmtSeconds, inviteUrl } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 import TargetCard from '../components/TargetCard.jsx';
@@ -156,10 +156,13 @@ function Round({ v, game, timer }) {
           <h2>Turma jogando agora</h2>
           <ul className="dh-live-tiles">{sorted.map((p, i) => (
             <li key={p.id} className={`dh-tile ${p.status} ${p.online ? '' : 'off'}`} style={{ '--tile': TILE_COLORS[i % TILE_COLORS.length] }}><Avatar id={p.id} nick={p.nick} av={p.av} size={40} /><strong>{p.nick}</strong>
-              <em>{!p.online ? 'Desconectado' : STATUS[p.status]}{p.status === 'searching' && p.wrong ? ` · ${p.wrong} erro${p.wrong > 1 ? 's' : ''}` : ''}</em>
+              <em>{!p.online ? 'Desconectado' : STATUS[p.status]}{p.status === 'searching' && p.wrong ? ` · ${p.wrong} erro${p.wrong > 1 ? 's' : ''}` : ''}{p.hintsStage ? ` · dica${p.hintsStage > 1 ? 's' : ''} -${p.hintPenalty}` : ''}</em>
               <span>{p.result ? `${p.result.place}º · ${fmtSeconds(p.result.elapsedMs)} · +${p.result.points}` : '—'}</span><b>{p.total}</b></li>))}</ul>
         </section>
-        <section className="dh-panel"><h2>Classificação da rodada</h2><RoundResults rows={v.roundResults} /></section>
+        <div className="dh-proj-side">
+          <section className="dh-panel dh-live-panel"><h2>Classificação ao vivo</h2><LiveStandings rows={v.standings} players={v.players} /></section>
+          <section className="dh-panel"><h2>Classificação da rodada</h2><RoundResults rows={v.roundResults} /></section>
+        </div>
       </div>
     </main>
   );
@@ -232,7 +235,8 @@ function DebugPhone({ data, timer }) {
   const previewFile = screen?.preview ? findFileNode(data.tree?.root, screen.preview.fileId) : null;
   return (
     <div className="dh-phone-body">{head}
-      <p className="dh-phone-where"><Clock size={13} /> {fmtClock(timer.remainingMs)} · erros: <b>{me.errors}</b>{screen?.path?.length ? <> · pasta: <b>{screen.path.join(' › ')}</b></> : null}</p>
+      <p className="dh-phone-where"><Clock size={13} /> {fmtClock(timer.remainingMs)} · erros: <b>{me.errors}</b>{me.hintPenalty > 0 ? <> · dicas: <b>-{me.hintPenalty} pts</b></> : null}{screen?.path?.length ? <> · pasta: <b>{screen.path.join(' › ')}</b></> : null}</p>
+      {(v.challenge?.hints || []).map((h) => <p key={h.stage} className="dh-phone-hint"><strong>{h.label}:</strong> {h.stage === 3 ? <code>{h.text}</code> : h.text}</p>)}
       {data.tree?.root
         ? <Explorer root={data.tree.root} onOpenFile={() => {}} disabled={false} initialPathNames={screen?.path} side={previewFile ? <PreviewPane file={previewFile} path={(screen.preview.pathNames || []).map((n) => ({ n }))} verdict={screen.preview.verdict} onClose={() => {}} /> : undefined} />
         : <p className="dh-muted">Sem árvore (fora da fase de busca).</p>}
@@ -348,6 +352,7 @@ export function Question({ v, timer, host, game }) {
         <div className="dh-question-progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
       </header>
       <TargetCard challenge={v.challenge} level={v.level} total={v.totalLevels} />
+      {host && v.standings?.[0] && <p className="dh-question-leader">Liderando agora: <strong>{v.standings[0].nick}</strong> · {v.standings[0].total} pts{v.level > 1 ? ' — a classificação completa aparece ao vivo durante a busca.' : ''}</p>}
       <p className="dh-muted center">{host ? 'A turma está lendo a mesma situação-problema.' : 'Memorize as informações: a situação sairá da tela quando a procura começar.'}</p>
       {!host && game && <div className="dh-row"><button type="button" className="dh-btn ghost" onClick={() => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); }}><LogOut size={16} /> Sair da sala</button></div>}
     </main>

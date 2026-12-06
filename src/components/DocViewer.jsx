@@ -25,7 +25,7 @@ export default function PreviewPane({ file, path, verdict, onClose }) {
       </div>
       <div className="dh-pv-scroll">
         <dl className="dh-docmeta">
-          <div><dt>Tipo</dt><dd>{TYPE_NAME[file.e]}</dd></div><div><dt>Classificação</dt><dd>{file.cl || '—'} · {file.d}</dd></div>
+          <div><dt>Tipo</dt><dd>{TYPE_NAME[file.e]}</dd></div><div><dt>Classificação</dt><dd>{file.cl || '—'} · {file.sec || file.d}</dd></div><div><dt>Assunto</dt><dd>{file.su || file.as}</dd></div>
           <div><dt>Versão</dt><dd>{file.v} · {STATUS_TEXT[file.st]}</dd></div><div><dt>Tamanho</dt><dd>{fmtBytes(file.s)}</dd></div>
           <div><dt>Criado</dt><dd>{fmtDate(file.cr)}</dd></div><div><dt>Modificado</dt><dd>{fmtDate(file.md)}</dd></div>
         </dl>

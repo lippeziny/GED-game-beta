@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, Clock, Copy, Hourglass, Info, LogOut, Trophy } from 'lucide-react';
+import { Check, CircleAlert, Clock, Copy, Hourglass, Info, Lightbulb, LogOut, Trophy } from 'lucide-react';
 import Explorer from '../components/Explorer.jsx';
 import PreviewPane from '../components/DocViewer.jsx';
 import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
@@ -33,6 +33,7 @@ function Result({ v }) {
         <div><dt>Tempo</dt><dd>{fmtSeconds(r.elapsedMs)}</dd></div>
         <div><dt>Colocação</dt><dd>{ordinal(r.place)}</dd></div>
         <div><dt>Erros</dt><dd>{r.errors ?? 0}</dd></div>
+        {r.hintPenalty > 0 && <div><dt>Dicas utilizadas</dt><dd>{r.hints} dica{r.hints === 1 ? '' : 's'} (-{r.hintPenalty})</dd></div>}
         <div><dt>Pontos</dt><dd>+{r.points}</dd></div>
         <div><dt>Acumulado</dt><dd>{v.me.total}</dd></div>
       </dl>
@@ -72,6 +73,12 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
   };
 
   const leaveRoom = () => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); };
+  const askHint = async () => {
+    if (debugMode || !game.requestHint) return;
+    const res = await game.requestHint();
+    if (!res.ok) game.toast(res.error);
+    else if (res.stage === 3) game.toast('Dica final revelada: nome do arquivo exibido acima.');
+  };
   const copyLink = async () => {
     const link = inviteUrl(v.code, v.publicUrl);
     try { await navigator.clipboard.writeText(link); game.toast('Link copiado.'); } catch { game.toast(link); }
@@ -123,7 +130,7 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
   if (me.result) return (
     <main className="dh-stage"><Result v={v} />
       <p className="dh-muted center">Aguardando os demais jogadores ou o professor… ({v.progress.found}/{v.progress.of} já encontraram)</p>
-      <p className="dh-tip"><Info size={15} /> Compare o que você abriu com os rótulos do nome: tipo, setor, ano e versão ajudam a eliminar as cópias.</p></main>
+      <p className="dh-tip"><Info size={15} /> Compare o que você abriu com o padrão do nome (data, tipo, assunto, ID e versão) e com o caminho Setor › Assunto › Tipo.</p></main>
   );
   const c = v.challenge;
   return (
@@ -135,9 +142,27 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
           <span className={`dh-chip ${timer.remainingMs < 15000 ? 'low' : ''}`} role="timer" aria-label="Tempo restante" title="Tempo restante"><Hourglass size={16} />{fmtClock(timer.remainingMs)}</span>
           <span className="dh-chip" aria-label="Seu tempo de procura" title="Seu tempo de procura"><Clock size={16} />{fmtSeconds(timer.elapsedMs)}</span>
           <span className={`dh-chip err ${me.errors ? 'has' : ''}`} aria-label={`${me.errors} erros`} title="Erros"><CircleAlert size={16} />{me.errors}</span>
+          {me.hintPenalty > 0 && <span className="dh-chip hint" aria-label={`-${me.hintPenalty} pontos em dicas`} title="Desconto por dicas pedidas"><Lightbulb size={16} />-{me.hintPenalty}</span>}
           <button type="button" className="dh-btn ghost" onClick={leaveRoom} aria-label="Sair da sala"><LogOut size={16} /> Sair</button>
         </div>
       </header>
+      <section className="dh-hints" aria-label="Dicas">
+        <div className="dh-hints-head">
+          <strong><Lightbulb size={16} /> Dicas {me.hintPenalty > 0 && <span className="dh-hint-discount">desconto de -{me.hintPenalty} pts nesta rodada</span>}</strong>
+          {!debugMode && (me.hintsStage || 0) < 3 && (
+            <button type="button" className="dh-btn ghost dh-hint-btn" disabled={v.phase === 'paused'} onClick={askHint}>
+              Pedir {(me.hintsStage || 0) === 2 ? 'dica final' : `dica ${(me.hintsStage || 0) + 1}`} (-{(c.hintCosts || [50, 100, 300])[me.hintsStage || 0]} pts)
+            </button>
+          )}
+        </div>
+        {(c.hints || []).length > 0
+          ? (c.hints || []).map((h) => (
+            <p key={h.stage} className={`dh-hint-line ${h.stage === 3 ? 'final' : ''}`} role="status">
+              <strong>{h.label}:</strong> {h.stage === 3 ? <code>{h.text}</code> : h.text} <small>(-{h.cost} pts)</small>
+            </p>
+          ))
+          : <p className="dh-hint-empty">Sem dicas ainda. Cada dica revelada desconta pontos da rodada — a dica final, que mostra o nome do arquivo, desconta mais.</p>}
+      </section>
       {game.tree?.level === v.level
         ? <Explorer root={game.tree.root} onOpenFile={openFile} disabled={debugMode ? false : v.phase === 'paused'} selectedId={doc?.file.id || (debugMode ? debugScreen?.preview?.fileId : undefined)} onScreen={debugMode ? undefined : handleScreen} initialPathNames={debugMode ? debugScreen?.path : undefined} side={doc && !debugMode ? <PreviewPane file={doc.file} path={doc.path} verdict={doc.verdict} onClose={() => setDoc(null)} /> : debugMode && debugScreen?.preview && findFileNode(game.tree.root, debugScreen.preview.fileId) ? <PreviewPane file={findFileNode(game.tree.root, debugScreen.preview.fileId)} path={(debugScreen.preview.pathNames || []).map((n) => ({ n }))} verdict={debugScreen.preview.verdict} onClose={() => {}} /> : undefined} />
         : <p className="dh-muted center">Carregando o arquivo da empresa…</p>}

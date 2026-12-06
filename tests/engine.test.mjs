@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameEngine, normalizeNick } from '../server/engine.js';
-import { buildLevel, countNodes } from '../server/tree.js';
-import { pointsForPlace } from '../shared/constants.js';
+import { buildLevel, countNodes, locate, pathNames, SECTORS, slugify } from '../server/tree.js';
+import { pointsForPlace, scoreFor } from '../shared/constants.js';
 
 function setup(opts = {}) {
   const clock = { t: 1_000_000 };
@@ -399,4 +399,97 @@ test('URL pública normalizada vai para a visão (QR Code fixo)', () => {
   const engDebug = new GameEngine({ debugSpectate: true });
   const rd = engDebug.createRoom();
   assert.equal(engDebug.hostView(rd.room).debugSpectate, true);
+});
+
+test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT', () => {
+  // Os seis setores (incluindo Almoxarifado) estão na estrutura consolidada.
+  assert.deepEqual(SECTORS.map((s) => s.folder), [
+    '01. DEPARTAMENTO_PESSOAL_E_RH', '02. CONTABILIDADE_E_FISCAL', '03. FINANCEIRO_E_TESOURARIA',
+    '04. JURÍDICO_E_SOCIETÁRIO', '05. COMPRAS_E_PATRIMÔNIO', '06. ALMOXARIFADO_E_MATERIAIS',
+  ]);
+  assert.ok(SECTORS[5].subjects.some((s) => s.code === '06.3' && s.types.includes('Relatorio_de_Inventario_de_Estoque')));
+  const NAME_RE = /^\d{4}-\d{2}-\d{2}_[A-Z0-9]+(?:_[A-Z0-9]+)*_[A-Z0-9]+(?:_[A-Z0-9]+)*_DOC\d{4}_V\d{2}\.[a-z]+$/;
+  const tree = buildLevel(10, 99); // nível máximo: todos os setores/tipos presentes
+  assert.ok(tree.root.c.some((s) => s.n === '06. ALMOXARIFADO_E_MATERIAIS'));
+  // Toda pasta segue Setor > Assunto (código) > Tipo Documental.
+  for (const sNode of tree.root.c) {
+    const sector = SECTORS.find((s) => s.folder === sNode.n);
+    assert.ok(sector, `setor inesperado: ${sNode.n}`);
+    for (const aNode of sNode.c) {
+      const subject = sector.subjects.find((s) => `${s.code}. ${s.name}` === aNode.n);
+      assert.ok(subject, `assunto inesperado: ${aNode.n}`);
+      for (const tNode of aNode.c) assert.ok(subject.types.includes(tNode.n), `tipo inesperado: ${tNode.n}`);
+    }
+  }
+  // Alvo: nome no padrão novo, caminho com 3 níveis de pastas.
+  assert.match(tree.targetName, NAME_RE);
+  const path = pathNames(tree.root, tree.targetId);
+  assert.equal(path.length, 4); // Empresa › Setor › Assunto › Tipo
+  assert.match(path[2], /^\d{2}\.\d\. /);
+  assert.equal(locate(tree.root, tree.targetId).file.n, tree.targetName);
+  // Quase todos os arquivos seguem o padrão (exceções são armadilhas deliberadas).
+  const names = [];
+  const walk = (n) => (n.c || []).forEach((c) => { if (c.id) names.push(c.n); else walk(c); });
+  walk(tree.root);
+  assert.ok(names.filter((n) => NAME_RE.test(n)).length / names.length > 0.9, 'maioria dos arquivos no padrão novo');
+  assert.equal(slugify('Controle e Auditoria de Estoque'), 'CONTROLE_E_AUDITORIA_DE_ESTOQUE');
+  // Situação no estilo pedido + dicas 1/2 geradas.
+  assert.match(tree.situation, /mais atual|mais recente|versão atualizada/);
+  assert.equal(tree.hints.length, 2);
+  assert.match(tree.hints[1], /versões \(V1, V2, V3/);
+  assert.match(tree.clues, /AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO\.EXT/);
+});
+
+test('dicas progressivas: estágios, desconto na pontuação e dica final com o nome', () => {
+  assert.equal(scoreFor(1, 0, undefined, undefined, 450), 550);
+  assert.equal(scoreFor(1, 0, undefined, undefined, 9999), 100); // piso para quem concluiu
+  const s = setup(); const a = s.join('Ana'); const b = s.join('Beto'); s.go(); s.advance(1000);
+  assert.equal(s.eng.requestHint(s.room.code, a.player.id, 'errado').code, 'auth');
+  const h1 = s.eng.requestHint(s.room.code, a.player.id, a.token);
+  assert.deepEqual([h1.ok, h1.stage, h1.cost, h1.hintPenalty], [true, 1, 50, 50]);
+  assert.ok(h1.hint.length > 20);
+  // Dica revelada só aparece na visão de quem pediu.
+  assert.equal(s.eng.playerView(s.room, a.player).challenge.hints.length, 1);
+  assert.equal(s.eng.playerView(s.room, b.player).challenge.hints.length, 0);
+  assert.equal(s.eng.playerView(s.room, b.player).me.hintPenalty, 0);
+  const h2 = s.eng.requestHint(s.room.code, a.player.id, a.token);
+  assert.deepEqual([h2.stage, h2.hintPenalty], [2, 150]);
+  assert.match(h2.hint, /versões/);
+  const h3 = s.eng.requestHint(s.room.code, a.player.id, a.token);
+  assert.deepEqual([h3.stage, h3.cost, h3.hintPenalty], [3, 300, 450]);
+  assert.equal(h3.hint, s.eng._tree(s.room, 1).targetName); // dica final = nome do arquivo
+  const h3again = s.eng.requestHint(s.room.code, a.player.id, a.token);
+  assert.equal(h3again.stage, 3); assert.equal(h3again.hintPenalty, 450); // sem cobrança em dobro
+  const pv = s.eng.playerView(s.room, a.player);
+  assert.equal(pv.me.hintsStage, 3); assert.equal(pv.me.hintPenalty, 450);
+  assert.equal(pv.challenge.hints[2].label, 'DICA FINAL');
+  assert.equal(pv.challenge.hints[2].text, h3.hint);
+  assert.equal(pv.challenge.fileName, null); // fileName oficial continua só pós-rodada
+  // Host vê estágio/desconto de cada jogador (para o placar ao vivo).
+  const hp = s.eng.hostView(s.room).players.find((p) => p.nick === 'Ana');
+  assert.deepEqual([hp.hintsStage, hp.hintPenalty], [3, 450]);
+  // Concluir com as três dicas: 1000 (1º) − 450 = 550.
+  const r = s.eng.openDoc(s.room.code, a.player.id, a.token, s.target());
+  assert.equal(r.result.points, 550);
+  assert.deepEqual([r.result.hints, r.result.hintPenalty], [3, 450]);
+  assert.equal(s.eng.standings(s.room).find((x) => x.nick === 'Ana').hintsPenalty, 450);
+  // Depois de encontrar, não pede mais dica.
+  assert.equal(s.eng.requestHint(s.room.code, a.player.id, a.token).code, 'finished');
+});
+
+test('classificação ao vivo do host muda com a rodada (líder e movimento)', () => {
+  const s = setup(); const b = s.join('Beto'); const a = s.join('Ana'); s.go(); s.advance(1000); // Beto entrou primeiro: lidera no empate inicial
+  s.eng.openDoc(s.room.code, b.player.id, b.token, s.wrong()); // Beto erra (sem pontos)
+  s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()); // Ana acha primeiro
+  const hv = s.eng.hostView(s.room);
+  assert.equal(hv.phase, 'playing');
+  assert.equal(hv.standings[0].nick, 'Ana'); // liderança já aparece durante a rodada
+  assert.equal(hv.standings[0].movement, 1); // subiu desde o início da rodada
+  assert.equal(hv.standings[1].nick, 'Beto');
+  s.advance(1000);
+  s.eng.openDoc(s.room.code, b.player.id, b.token, s.target());
+  const hv2 = s.eng.hostView(s.room);
+  assert.equal(hv2.phase, 'roundEnd');
+  assert.equal(hv2.standings[0].total, 1000);
+  assert.equal(hv2.roundResults.find((x) => x.nick === 'Beto').points, 900 - 50); // 2º com 1 erro
 });

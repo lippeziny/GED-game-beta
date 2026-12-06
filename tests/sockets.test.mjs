@@ -166,3 +166,29 @@ test('depuração (spectate): desligada por padrão; ligada, professor vê a tel
     assert.equal((await host.call('debug:playerView', { playerId: 'inexistente' })).code, 'not_found');
   }
 });
+
+test('hint:request pelo socket: desconto, isolamento entre jogadores e host recusado', async () => {
+  const { io, engine } = boot();
+  const host = io.connect(); const { code } = await host.call('host:create', {});
+  const ana = io.connect(); const ja = await ana.call('player:join', { code, nick: 'Ana' });
+  const beto = io.connect(); const jb = await beto.call('player:join', { code, nick: 'Beto' });
+  assert.ok((await host.call('host:action', { action: 'start' })).ok);
+  await wait();
+  // Host não é jogador: não pede dica.
+  assert.equal((await host.call('hint:request', {})).code, 'auth');
+  const h1 = await ana.call('hint:request', {});
+  assert.ok(h1.ok, h1.error);
+  assert.deepEqual([h1.stage, h1.cost, h1.hintPenalty], [1, 50, 50]);
+  assert.ok(h1.hint.length > 20);
+  await wait();
+  // A dica da Ana não aparece para o Beto (nem o desconto dele muda).
+  assert.equal(ana.last('state').challenge.hints.length, 1);
+  assert.equal(ana.last('state').me.hintPenalty, 50);
+  assert.equal(beto.last('state').challenge.hints.length, 0);
+  assert.equal(beto.last('state').me.hintPenalty, 0);
+  // Host vê o estágio no placar ao vivo.
+  const hp = host.last('state').players.find((p) => p.id === ja.playerId);
+  assert.deepEqual([hp.hintsStage, hp.hintPenalty], [1, 50]);
+  assert.equal(host.last('state').players.find((p) => p.id === jb.playerId).hintPenalty, 0);
+  void engine;
+});

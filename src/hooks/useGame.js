@@ -58,6 +58,7 @@ export function useGame() {
 
   const hostAction = useCallback(async (action, arg) => { const r = await emitAck('host:action', { action, arg }); if (!r.ok) toast(r.error); return r; }, [toast]);
   const openDoc = useCallback((fileId) => emitAck('doc:open', { fileId }), []);
+  const requestHint = useCallback(() => emitAck('hint:request', {}), []);
   // Sair da sala: avisa o servidor (o jogador é removido e a rodada é liberada)
   // e volta ao início sem derrubar a conexão — dá para criar outra partida na hora.
   const leave = useCallback(async () => {
@@ -90,7 +91,7 @@ export function useGame() {
   const reportScreen = useCallback((screen) => { if (socket.connected) socket.emit('player:screen', screen); }, []);
   const spectate = useCallback((playerId) => emitAck('debug:playerView', { playerId }), []);
 
-  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, leave, newGame, createSandbox, sandboxAction, reportScreen, spectate };
+  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, requestHint, leave, newGame, createSandbox, sandboxAction, reportScreen, spectate };
 }
 
 // Cronômetro local ancorado no instante oficial enviado pelo servidor.

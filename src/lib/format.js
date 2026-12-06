@@ -15,11 +15,12 @@ export const STATUS_TEXT = { '': 'Versão final', RASCUNHO: 'Rascunho', REVISAO:
 // Conteúdo textual demonstrativo de um documento simulado.
 export function docContent(f) {
   const tipo = f.tp.toLowerCase().replace(/_/g, ' '); const assunto = f.as.toLowerCase().replace(/_/g, ' ');
+  const setor = f.sec || f.d;
   return [
-    `NEXA SOLUÇÕES INTEGRADAS — ${f.d}`,
+    `NEXA SOLUÇÕES INTEGRADAS — ${setor.toUpperCase()}`,
     `${tipo.toUpperCase()} · ${assunto.toUpperCase()}`,
     '',
-    `Este é um documento fictício, criado apenas para fins educacionais. Ele representa um(a) ${tipo} sobre ${assunto} do setor ${f.d}, em sua versão ${f.v} (${STATUS_TEXT[f.st].toLowerCase()}).`,
+    `Este é um documento fictício, criado apenas para fins educacionais. Ele representa um(a) ${tipo} sobre ${assunto} do setor ${setor}, em sua versão ${f.v} (${STATUS_TEXT[f.st].toLowerCase()}).`,
     '',
     '1. Objetivo — registrar formalmente a informação do processo, com identificação do responsável e da vigência.',
     '2. Escopo — aplica-se às áreas envolvidas, conforme a política de gestão documental da empresa.',

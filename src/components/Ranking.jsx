@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Crown, Medal, Minus, Sparkles } from 'lucide-react';
 import { fmtSeconds } from '../lib/format.js';
 import Avatar from './Avatar.jsx';
@@ -28,7 +29,7 @@ export function Standings({ rows, meId, limit, animate = false, showMovement = f
   return (
     <div className="dh-leaderboard-scroll">
       <table className={`dh-leaderboard ${animate ? 'animate' : ''}`} aria-label="Placar geral">
-        <thead><tr><th scope="col">Posição</th><th scope="col">Participante</th><th scope="col">Movimento</th><th scope="col">Última rodada</th><th scope="col">Tempo</th><th scope="col">Erros</th><th scope="col">Total</th></tr></thead>
+        <thead><tr><th scope="col">Posição</th><th scope="col">Participante</th><th scope="col">Movimento</th><th scope="col">Última rodada</th><th scope="col">Tempo</th><th scope="col">Erros</th><th scope="col">Dicas</th><th scope="col">Total</th></tr></thead>
         <tbody>
           {list.map((r, i) => {
             const movement = showMovement ? r.movement : undefined;
@@ -43,6 +44,7 @@ export function Standings({ rows, meId, limit, animate = false, showMovement = f
                 <td className="dh-lb-last">{r.last ? `+${r.last.points}` : '—'}</td>
                 <td className="dh-lb-time">{r.last ? fmtSeconds(r.last.elapsedMs) : '—'}</td>
                 <td className="dh-lb-errors">{r.errors ?? 0}</td>
+                <td className="dh-lb-errors">{r.hintsPenalty ? `-${r.hintsPenalty}` : '—'}</td>
                 <td className="dh-lb-total">{r.total}</td>
               </tr>
             );
@@ -60,9 +62,67 @@ export function RoundResults({ rows, meId }) {
       {rows.map((r) => (
         <li key={r.playerId} className={r.playerId === meId ? 'me' : ''}>
           <span className="dh-pos">{r.place}º</span><span className="dh-who">{r.nick}{r.playerId === meId && <em> (você)</em>}</span>
-          <span className="dh-last">+{r.points}</span><span className="dh-time">{fmtSeconds(r.elapsedMs)}</span><span className="dh-err">{plural(r.errors ?? 0, 'erro', 'erros')}</span><span />
+          <span className="dh-last">+{r.points}</span><span className="dh-time">{fmtSeconds(r.elapsedMs)}</span><span className="dh-err">{plural(r.errors ?? 0, 'erro', 'erros')}{r.hintPenalty > 0 ? ` · -${r.hintPenalty} dicas` : ''}</span><span />
         </li>
       ))}
     </ol>
+  );
+}
+
+// Classificação AO VIVO para o telão do professor: ordem por pontos totais,
+// com animação FLIP das linhas quando alguém ultrapassa/outro jogador.
+export function LiveStandings({ rows, players = [] }) {
+  const listRef = useRef(null);
+  const prevTop = useRef(new Map());
+  useLayoutEffect(() => {
+    const box = listRef.current;
+    if (!box) return undefined;
+    const next = new Map();
+    box.querySelectorAll('[data-pid]').forEach((el) => {
+      const id = el.dataset.pid;
+      const top = el.offsetTop;
+      next.set(id, top);
+      const before = prevTop.current.get(id);
+      if (before !== undefined && before !== top && typeof el.animate === 'function') {
+        el.animate(
+          [{ transform: `translateY(${before - top}px)` }, { transform: 'translateY(0)' }],
+          { duration: 540, easing: 'cubic-bezier(.2,.7,.3,1)' },
+        );
+      }
+    });
+    prevTop.current = next;
+    return undefined;
+  });
+  const byId = new Map((players || []).map((p) => [p.id, p]));
+  const leader = rows?.[0];
+  return (
+    <div className="dh-liveboard">
+      <div className="dh-live-head">
+        <span className="dh-live-pill"><i />AO VIVO</span>
+        {leader
+          ? <span className="dh-live-leader"><Crown size={17} aria-hidden="true" /> Liderando: <strong>{leader.nick}</strong> · {leader.total} pts</span>
+          : <span className="dh-live-leader">Aguardando participantes…</span>}
+      </div>
+      <ol ref={listRef} className="dh-live-rows" aria-label="Classificação ao vivo">
+        {(rows || []).map((r) => {
+          const p = byId.get(r.id);
+          const found = Boolean(p?.result);
+          const move = r.movement;
+          const moveLabel = move > 0 ? `Subiu ${move}` : move < 0 ? `Desceu ${-move}` : '';
+          const statusText = !r.online ? 'offline' : found ? `encontrou · ${p.result.place}º em ${fmtSeconds(p.result.elapsedMs)}` : p?.status === 'searching' ? 'procurando…' : p?.status === 'waiting' ? 'aguardando a próxima' : '';
+          return (
+            <li key={r.id} data-pid={r.id} className={`dh-lb-live p${r.pos}${found ? ' found' : ''}${!r.online ? ' off' : ''}`}>
+              <span className={`dh-lb-pos pos${r.pos}`}>{r.pos <= 3 ? <Medal size={14} aria-hidden="true" /> : null}{r.pos}º</span>
+              <Avatar id={r.id} nick={r.nick} av={r.av} size={32} />
+              <span className="dh-lb-who"><strong>{r.nick}</strong>{statusText && <small>{statusText}{p?.hintsStage ? ` · pediu dica${p.hintsStage > 1 ? 's' : ''} (-${p.hintPenalty})` : ''}</small>}</span>
+              {move ? <span className={`dh-lb-move ${move > 0 ? 'up' : 'down'}`} aria-label={moveLabel} title={moveLabel}>{move > 0 ? <ArrowUp size={13} /> : <ArrowDown size={13} />}{Math.abs(move)}</span> : <span className="dh-lb-move same"><Minus size={13} /></span>}
+              {r.last && <span className="dh-lb-lastpt">+{r.last.points}</span>}
+              <b className="dh-lb-total">{r.total}</b>
+            </li>
+          );
+        })}
+        {!rows?.length && <li className="dh-lb-empty">Nenhum participante ainda.</li>}
+      </ol>
+    </div>
   );
 }
