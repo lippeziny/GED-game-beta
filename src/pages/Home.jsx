@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Camera, ChevronRight, FlaskConical, FolderOpen, HelpCircle, Monitor, X } from 'lucide-react';
 import AvatarPicker from '../components/AvatarPicker.jsx';
+import CharacterIcon from '../components/Characters.jsx';
+import { inviteUrl } from '../lib/format.js';
 import { SandboxSetup } from './Sandbox.jsx';
 
 function HowToPlay({ onClose }) {
@@ -17,7 +20,7 @@ function HowToPlay({ onClose }) {
           <li><b>Cuidado com os erros:</b> cada documento errado aberto tira 50 pontos. Abrir o mesmo arquivo errado duas vezes só conta uma vez.</li>
           <li><b>Travou? Peça dica:</b> a Dica 1 tira 50 pontos, a Dica 2 tira 100, e a Dica final (mostra o nome do arquivo) tira 300 pontos da rodada.</li>
           <li><b>São até 10 rodadas.</b> Vence quem somar mais pontos; em empate, contam menos erros e menor tempo total.</li>
-          <li><b>Foto de perfil é opcional:</b> busque uma imagem na web ou envie uma foto — ela aparece no pódio final.</li>
+          <li><b>Todo jogador tem ícone:</b> escolha um dos personagens genéricos fixos ou uma foto — ele aparece no ranking e no rosto do bonequinho do pódio final.</li>
         </ol>
         <p className="dh-muted">O professor controla o início, a pausa e o avanço das rodadas, e pode bloquear entradas ou remover participantes.</p>
         <button type="button" className="dh-btn primary full" onClick={onClose}>Entendi, vamos jogar</button>
@@ -32,7 +35,18 @@ const NICK_ERRORS = ['nick', 'duplicate'];
 export default function Home({ connected, presetCode, onClearPreset, onCreate, onJoin, onCreateSandbox, error }) {
   const [code, setCode] = useState(presetCode || '');
   const [nick, setNick] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.nick') || ''; } catch { return ''; } });
-  const [avatar, setAvatar] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.avatar') || ''; } catch { return ''; } });
+  const [avatar, setAvatar] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.avatar') || 'icon:raposa'; } catch { return 'icon:raposa'; } });
+  // Código padrão da sala (apresentação): vem de /api/config (PIN_FIXO/STANDARD_ROOM_CODE
+  // do servidor; padrão 123456). Quem entra primeiro com ele vira o host.
+  const [standard, setStandard] = useState({ code: '123456', publicUrl: '' });
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((cfg) => {
+      if (!alive || !cfg) return;
+      setStandard({ code: cfg.standardCode || '', publicUrl: cfg.publicUrl || '' });
+    }).catch(() => { /* mantém o padrão 123456 */ });
+    return () => { alive = false; };
+  }, []);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -60,6 +74,13 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
     e.preventDefault(); if (!ready || !connected || busy) return; setBusy(true);
     try { localStorage.setItem('drive-hunt-ged.nick', nick.trim()); } catch { /* ignore */ }
     await onJoin(code, nick.trim(), avatar || undefined); setBusy(false);
+  };
+  // Sou o primeiro neste código padrão: entro e viro o apresentador da sala.
+  const enterStandard = async () => {
+    if (!standard.code || !connected || busy) return;
+    setBusy(true);
+    try { localStorage.setItem('drive-hunt-ged.nick', nick.trim() || 'Apresentador'); } catch { /* ignore */ }
+    await onJoin(standard.code, nick.trim() || 'Apresentador', avatar || undefined); setBusy(false);
   };
   const create = async () => {
     if (pinFixoOn) {
@@ -90,9 +111,9 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
         {fromLink && pinErr && <p className="dh-error" role="alert">{pinErr}</p>}
         <div className="dh-nickrow">
           <div className="dh-field">
-            <span className="sr" id="foto-lbl">Foto de perfil (opcional)</span>
-            <button type="button" className={`dh-avbtn ${avatar ? 'has' : ''}`} onClick={() => setPicking(true)} aria-labelledby="foto-lbl" aria-haspopup="dialog" title="Escolher foto (opcional)">
-              {avatar ? <img src={avatar} alt="Sua foto" /> : <Camera size={26} aria-hidden="true" />}<span className="cam"><Camera size={13} aria-hidden="true" /></span>
+            <span className="sr" id="foto-lbl">Ícone de perfil (obrigatório)</span>
+            <button type="button" className={`dh-avbtn ${avatar ? 'has' : ''}`} onClick={() => setPicking(true)} aria-labelledby="foto-lbl" aria-haspopup="dialog" title="Escolher ícone (obrigatório)">
+              {avatar?.startsWith('icon:') ? <CharacterIcon id={avatar.slice(5)} size={52} /> : avatar ? <img src={avatar} alt="Seu ícone" /> : <CharacterIcon id="raposa" size={52} />}<span className="cam"><Camera size={13} aria-hidden="true" /></span>
             </button>
           </div>
         <div className="dh-field">
@@ -101,11 +122,26 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
           {nickErr && <p id="nick-err" className="dh-error" role="alert">{nickErr}</p>}
         </div>
         </div>
-        {avatar ? <p className="dh-hint left">Sua foto aparecerá no pódio. <button type="button" className="dh-linkbtn" onClick={() => { setAvatar(''); try { localStorage.removeItem('drive-hunt-ged.avatar'); } catch { /* ignore */ } }}>Remover</button></p> : <p className="dh-hint left">Foto opcional: apareça no pódio com a imagem que quiser.</p>}
+        <p className="dh-hint left">Todo jogador tem um ícone: escolha um personagem (ou uma foto) — ele aparece no ranking e no pódio. <button type="button" className="dh-linkbtn" onClick={() => setPicking(true)}>Trocar ícone</button></p>
         {otherErr && <p className="dh-error" role="alert">{otherErr}</p>}
         <button className="dh-btn primary big full" type="submit" disabled={!ready || !connected || busy}>{busy ? 'Entrando…' : 'Entrar no jogo'} <ChevronRight size={20} /></button>
         <p className="dh-hint" aria-live="polite">{hint}</p>
       </form>
+
+      {standard.code && (
+        <section className="dh-standard" aria-label="Código padrão da sala">
+          <div className="dh-standard-txt">
+            <span className="dh-tag">Código padrão da apresentação</span>
+            <h2>PIN {standard.code}</h2>
+            <p>Quem abrir este QR/link <b>primeiro vira o apresentador</b> da sala; todo mundo que entrar depois vira jogador com o mesmo código. Para apresentar: abra primeiro no computador do projetor e toque no botão abaixo.</p>
+            <button type="button" className="dh-btn primary" onClick={enterStandard} disabled={!connected || busy}><Monitor size={17} aria-hidden="true" /> Sou o primeiro: entrar como apresentador</button>
+          </div>
+          <div className="dh-standard-qr">
+            <QRCodeSVG value={inviteUrl(standard.code, standard.publicUrl)} size={136} level="M" marginSize={1} />
+            <small>QR da sala — sempre o mesmo</small>
+          </div>
+        </section>
+      )}
 
       <div className="dh-or"><span>é professor?</span></div>
       <button type="button" className="dh-btn ghost full" onClick={create} disabled={!connected || creating}><Monitor size={18} aria-hidden="true" /> {creating ? 'Criando…' : 'Criar partida'}</button>

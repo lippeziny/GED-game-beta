@@ -4,12 +4,13 @@ import crypto from 'node:crypto';
 import {
   TOTAL_LEVELS, COUNTDOWN_MS, MAX_PLAYERS, NICK_MIN, NICK_MAX, DEFAULT_POINTS,
   ROUND_SECONDS, TIPS, LEVEL_META, ERROR_PENALTY, HINT_COSTS, hintPenaltyForStage, scoreFor,
+  GENERIC_ICON_IDS, parseGenericIcon,
 } from '../shared/constants.js';
 import { buildLevel, pathNames } from './tree.js';
 
 const PIN_LEN = 6;
 const FILE_ID = /^f[0-9a-z]{2,8}$/;
-const DEFAULT_SETTINGS = Object.freeze({ totalRounds: TOTAL_LEVELS, questionSeconds: 15, searchSeconds: null });
+const DEFAULT_SETTINGS = Object.freeze({ totalRounds: TOTAL_LEVELS, questionSeconds: 15, searchSeconds: null, classificationMode: 'roundEnd' });
 const SETTINGS_LIMITS = Object.freeze({
   totalRounds: [1, TOTAL_LEVELS],
   questionSeconds: [5, 60],
@@ -60,7 +61,7 @@ const safeEqual = (a, b) => {
 const fail = (error, code = 'invalid') => ({ ok: false, error, code });
 
 export class GameEngine {
-  constructor({ now = () => Date.now(), points = DEFAULT_POINTS, errorPenalty = ERROR_PENALTY, roundSeconds = ROUND_SECONDS, maxRooms = 300, onChange = () => {}, fixedPin = null, publicUrl = '', debugSpectate = false, hintCosts = HINT_COSTS } = {}) {
+  constructor({ now = () => Date.now(), points = DEFAULT_POINTS, errorPenalty = ERROR_PENALTY, roundSeconds = ROUND_SECONDS, maxRooms = 300, onChange = () => {}, fixedPin = null, publicUrl = '', debugSpectate = false, hintCosts = HINT_COSTS, standardCode = null } = {}) {
     this.now = now;
     this.points = points;
     this.errorPenalty = errorPenalty;
@@ -71,6 +72,12 @@ export class GameEngine {
     // Configuração de sala (ambiente): PIN fixo + URL pública p/ QR Code estável.
     // debugSpectate é só depuração: desligado por padrão (ver DEBUG_SPECTATE no servidor).
     this.fixedPin = normalizeFixedPin(fixedPin);
+    // Código padrão da sala (apresentação): quem entra primeiro com ele vira
+    // o host; os demais entram como jogadores — o QR/PIN é sempre o mesmo.
+    // Vale o PIN_FIXO do ambiente; sem ele, o padrão é 123456 (STANDARD_ROOM_CODE
+    // troca ou "off" desliga). Ver joinStandard().
+    this.standardCode = standardCode === false ? null
+      : (this.fixedPin || normalizeFixedPin(standardCode) || '123456');
     this.publicUrl = normalizePublicUrl(publicUrl);
     this.debugSpectate = Boolean(debugSpectate);
     this.rooms = new Map();
@@ -119,6 +126,23 @@ export class GameEngine {
 
   getRoom(code) { return this.rooms.get(String(code ?? '').replace(/\D/g, '').slice(0, PIN_LEN)) || null; }
 
+  // Entrada pelo código padrão (apresentação): se a sala padrão ainda não
+  // existe, quem está entrando vira o host/apresentador dela; se já existe,
+  // entra como jogador normal. O QR/PIN padrão funciona sempre — inclusive
+  // depois que a sala anterior é encerrada (a próxima pessoa volta a ser host).
+  joinStandard(code, rawNick, rawAvatar) {
+    const normalized = normalizeFixedPin(code);
+    if (!normalized || normalized !== this.standardCode) return fail('Sala não encontrada. Confira o PIN.', 'not_found');
+    const existing = this.getRoom(normalized);
+    if (existing && existing.phase !== 'closed') {
+      const joined = this.joinRoom(normalized, rawNick, rawAvatar);
+      return joined.ok ? { ...joined, role: 'player' } : joined;
+    }
+    const created = this.createRoom({ pin: normalized });
+    if (!created.ok) return created;
+    return { ok: true, role: 'host', room: created.room, hostToken: created.hostToken };
+  }
+
   _touch(room) { room.lastActivity = this.now(); room.seq += 1; this.onChange(room); }
 
   _tree(room, level) {
@@ -136,8 +160,13 @@ export class GameEngine {
     if (!room || room.phase === 'closed') return fail('Sala não encontrada. Confira o PIN.', 'not_found');
     const n = normalizeNick(rawNick);
     if (n.error) return fail(n.error, 'nick');
-    const av = validateAvatar(rawAvatar);
+    // Ícone obrigatório: foto (data URL) ou personagem genérico ("icon:<id>").
+    // Quem entra sem escolher recebe um personagem genérico automaticamente.
+    const iconId = parseGenericIcon(rawAvatar);
+    if (typeof rawAvatar === 'string' && rawAvatar.startsWith('icon:') && !iconId) return fail('Ícone inválido. Escolha um personagem da lista.', 'avatar');
+    const av = iconId ? { avatar: null } : validateAvatar(rawAvatar);
     if (av.error) return fail(av.error, 'avatar');
+    const assignedIcon = iconId || (!av.avatar ? GENERIC_ICON_IDS[room.players.length % GENERIC_ICON_IDS.length] : null);
     if (room.phase === 'finished') return fail('Esta partida já terminou.', 'finished');
     if (room.locked) return fail('O professor bloqueou novas entradas nesta sala.', 'locked');
     if (room.phase !== 'lobby' && !room.lateJoin) return fail('A partida já começou e a entrada tardia está desativada.', 'started');
@@ -148,7 +177,8 @@ export class GameEngine {
       isBot: Boolean(bot), skill: typeof skill === 'string' && skill ? skill : null,
       joinedAt: this.now(), order: room.players.length, eligibleFrom: room.phase === 'lobby' ? 1 : room.level + 1,
       total: 0, totalMs: 0, results: [], wrong: {}, wrongIds: {}, hints: {}, removed: false,
-      avatar: av.avatar, av: av.avatar ? crypto.createHash('sha1').update(av.avatar).digest('hex').slice(0, 8) : null,
+      avatar: av.avatar, icon: assignedIcon,
+      av: av.avatar ? crypto.createHash('sha1').update(av.avatar).digest('hex').slice(0, 8) : `icon:${assignedIcon}`,
     };
     room.players.push(player);
     this._touch(room);
@@ -262,6 +292,9 @@ export class GameEngine {
     const tree = this._tree(room, level);
     const t = this.now();
     room.roundStartPlaces = Object.fromEntries(this.standings(room).map((p) => [p.id, p.pos]));
+    // Placar congelado no início da rodada: é o que aparece durante a rodada
+    // quando a classificação está configurada para "só no fim da rodada".
+    room.roundStartStandings = this.standings(room).map((r) => ({ ...r, last: r.last ? { ...r.last } : null }));
     room.level = level; room.phase = 'question'; room.showRanking = false;
     room.round = {
       level, questionEndsAt: t + room.settings.questionSeconds * 1000, countdownEndsAt: null,
@@ -332,6 +365,11 @@ export class GameEngine {
       }
       next[key] = value;
     }
+    // Classificação: 'live' (tempo real durante a rodada) ou 'roundEnd'
+    // (placar só aparece ao fim de cada rodada; padrão).
+    const mode = raw.classificationMode === undefined ? DEFAULT_SETTINGS.classificationMode : raw.classificationMode;
+    if (!['live', 'roundEnd'].includes(mode)) return fail('A classificação deve ser atualizada ao vivo durante a rodada ou só ao fim de cada rodada.');
+    next.classificationMode = mode;
     room.settings = next;
     this._touch(room);
     return { ok: true, settings: { ...room.settings } };
@@ -525,6 +563,7 @@ export class GameEngine {
       // Sinalizadores p/ a tela do professor/jogador: PIN fixo (QR estável),
       // URL pública do QR e modo depuração de tela (spectate) ligado?
       pinFixed: Boolean(room.pinFixed), publicUrl: this.publicUrl || '', debugSpectate: Boolean(this.debugSpectate),
+      standardCode: this.standardCode || '',
     };
   }
 
@@ -535,13 +574,15 @@ export class GameEngine {
     const me = st.find((s) => s.id === player.id);
     const inRound = r && r.participants.includes(player.id);
     const ended = ['roundEnd', 'finished'].includes(room.phase);
+    const displayStandings = ended ? this._standingsWithMovement(room) : (r ? this._liveStandings(room) : st);
+    const displayPos = displayStandings.find((s) => s.id === player.id)?.pos ?? me?.pos ?? null;
     return {
       ...v, role: 'player', sandbox: Boolean(room.sandbox),
-      me: { id: player.id, nick: player.nick, av: player.av, total: player.total, totalMs: player.totalMs, errors: r && r.level === room.level ? (player.wrong[r.level] || 0) : 0, totalErrors: me?.errors ?? 0, hintsStage: r ? this.hintStageOf(player, r.level) : 0, hintPenalty: r ? this.hintPenaltyFor(player, r.level) : 0, pos: me?.pos ?? null, levelsDone: player.results.length, eligible: Boolean(inRound), waitingNext: !inRound && room.phase !== 'lobby' && room.phase !== 'finished', result: mine ? { ...mine } : null },
+      me: { id: player.id, nick: player.nick, av: player.av, total: player.total, totalMs: player.totalMs, errors: r && r.level === room.level ? (player.wrong[r.level] || 0) : 0, totalErrors: me?.errors ?? 0, hintsStage: r ? this.hintStageOf(player, r.level) : 0, hintPenalty: r ? this.hintPenaltyFor(player, r.level) : 0, pos: displayPos, levelsDone: player.results.length, eligible: Boolean(inRound), waitingNext: !inRound && room.phase !== 'lobby' && room.phase !== 'finished', result: mine ? { ...mine } : null },
       challenge: ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase) ? this._challenge(room, ended, player) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
       roundResults: ended && r ? r.results.map((x) => ({ ...x })) : [],
-      standings: ended ? this._standingsWithMovement(room) : room.showRanking ? st : st.filter((s) => s.id === player.id),
+      standings: ended || room.showRanking ? displayStandings : displayStandings.filter((s) => s.id === player.id),
       tip: ended && r ? TIPS[r.level - 1] : null,
       endReason: ended && r ? r.endReason : null,
       names: room.phase === 'lobby' ? this._active(room).map((p) => ({ id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot) })) : undefined,
@@ -550,19 +591,22 @@ export class GameEngine {
 
   hostView(room) {
     const v = this._common(room); const r = room.round;
+    const ended = ['roundEnd', 'finished'].includes(room.phase);
+    const frozenTotal = !ended && r && room.settings?.classificationMode !== 'live'
+      ? new Map((room.roundStartStandings || []).map((s) => [s.id, s.total])) : null;
     const players = this._active(room).map((p) => {
       const res = r && r.results.find((x) => x.playerId === p.id);
       const inRound = r && r.participants.includes(p.id);
       let status = 'lobby';
       if (r && ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase)) status = res ? 'found' : inRound ? 'searching' : 'waiting';
-      return { id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot), status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, hintsStage: r ? this.hintStageOf(p, r.level) : 0, hintPenalty: r ? this.hintPenaltyFor(p, r.level) : 0, result: res ? { ...res } : null };
+      return { id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot), status, total: frozenTotal?.get(p.id) ?? p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, hintsStage: r ? this.hintStageOf(p, r.level) : 0, hintPenalty: r ? this.hintPenaltyFor(p, r.level) : 0, result: res ? { ...res } : null };
     });
     return {
       ...v, role: 'host', players,
       challenge: r ? this._challenge(room, true) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
       roundResults: r ? r.results.map((x) => ({ ...x })) : [],
-      standings: r ? this._standingsWithMovement(room) : this.standings(room), endReason: r?.endReason ?? null,
+      standings: ended ? this._standingsWithMovement(room) : (r ? this._liveStandings(room) : this.standings(room)), endReason: r?.endReason ?? null,
       tip: r && room.phase === 'roundEnd' ? TIPS[r.level - 1] : null,
       history: Object.fromEntries(Object.entries(room.history)),
     };
@@ -573,6 +617,17 @@ export class GameEngine {
       const previousPos = room.roundStartPlaces?.[row.id] ?? null;
       return { ...row, previousPos, movement: previousPos === null ? null : previousPos - row.pos };
     });
+  }
+
+  // Placar a exibir DURANTE a rodada, conforme classificationMode da partida:
+  // 'live' -> tempo real (com movimento); 'roundEnd' -> congelado no início
+  // da rodada (só atualiza quando a rodada termina).
+  _liveStandings(room) {
+    if (!room.round) return this.standings(room);
+    if (room.settings?.classificationMode === 'live') return this._standingsWithMovement(room);
+    const snap = room.roundStartStandings;
+    if (Array.isArray(snap) && snap.length) return snap.map((r) => ({ ...r, last: r.last ? { ...r.last } : null, previousPos: r.pos, movement: 0 }));
+    return this._standingsWithMovement(room);
   }
 
   // ---------- Persistência ----------

@@ -125,7 +125,7 @@ test('configurações do anfitrião: valida limites e só altera no lobby', () =
   assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 0, questionSeconds: 15, searchSeconds: 180 }).ok, false);
   assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 11, questionSeconds: 15, searchSeconds: 180 }).ok, false);
   assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 3, questionSeconds: 8, searchSeconds: 75 }).ok, true);
-  assert.deepEqual(s.room.settings, { totalRounds: 3, questionSeconds: 8, searchSeconds: 75 });
+  assert.deepEqual(s.room.settings, { totalRounds: 3, questionSeconds: 8, searchSeconds: 75, classificationMode: 'roundEnd' });
   s.go();
   assert.equal(s.room.round.limitMs, 75_000);
   assert.equal(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 2, questionSeconds: 8, searchSeconds: 60 }).ok, false);
@@ -478,7 +478,9 @@ test('dicas progressivas: estágios, desconto na pontuação e dica final com o 
 });
 
 test('classificação ao vivo do host muda com a rodada (líder e movimento)', () => {
-  const s = setup(); const b = s.join('Beto'); const a = s.join('Ana'); s.go(); s.advance(1000); // Beto entrou primeiro: lidera no empate inicial
+  const s = setup(); const b = s.join('Beto'); const a = s.join('Ana'); // Beto entrou primeiro: lidera no empate inicial
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'settings', { totalRounds: 10, questionSeconds: 15, searchSeconds: null, classificationMode: 'live' }).ok);
+  s.go(); s.advance(1000);
   s.eng.openDoc(s.room.code, b.player.id, b.token, s.wrong()); // Beto erra (sem pontos)
   s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()); // Ana acha primeiro
   const hv = s.eng.hostView(s.room);
@@ -492,4 +494,76 @@ test('classificação ao vivo do host muda com a rodada (líder e movimento)', (
   assert.equal(hv2.phase, 'roundEnd');
   assert.equal(hv2.standings[0].total, 1000);
   assert.equal(hv2.roundResults.find((x) => x.nick === 'Beto').points, 900 - 50); // 2º com 1 erro
+});
+
+test('classificação por configuração: padrão congela durante a rodada e revela no fim', () => {
+  const s = setup(); const b = s.join('Beto'); const a = s.join('Ana');
+  assert.equal(s.room.settings.classificationMode, 'roundEnd'); // padrão
+  s.go(); s.advance(5000);
+  s.eng.openDoc(s.room.code, b.player.id, b.token, s.target()); // Beto acha a rodada 1 (5 s)
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'endRound').ok);
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'next').ok);
+  s.advance(15000); s.advance(3000); // leitura + contagem da rodada 2
+  s.advance(1000);
+  s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()); // Ana acha a rodada 2 (1 s, empata em pontos e ganha no tempo)
+  const during = s.eng.hostView(s.room);
+  assert.equal(during.phase, 'playing');
+  assert.equal(during.standings[0].nick, 'Beto'); // congelado: Beto ainda lidera DURANTE a rodada
+  assert.equal(during.standings[0].total, 1000);
+  assert.equal(during.standings[1].total, 0);
+  assert.equal(during.players.find((p) => p.nick === 'Ana').total, 0); // total congelado no início da rodada
+  const pv = s.eng.playerView(s.room, a.player);
+  assert.equal(pv.me.pos, 2); // posição congelada para a própria jogadora também
+  assert.ok(s.eng.host(s.room.code, s.hostToken, 'endRound').ok);
+  const ended = s.eng.hostView(s.room);
+  assert.equal(ended.phase, 'roundEnd');
+  assert.equal(ended.standings[0].nick, 'Ana'); // no fim da rodada, o placar revela a troca
+  assert.equal(ended.standings[0].total, 1000);
+  assert.equal(ended.standings[0].movement, 1);
+  // Modo inválido é recusado na configuração.
+  const s2 = setup();
+  assert.equal(s2.eng.host(s2.room.code, s2.hostToken, 'settings', { totalRounds: 10, questionSeconds: 15, searchSeconds: null, classificationMode: 'sempre' }).ok, false);
+});
+
+test('código padrão: primeiro que entra vira host, demais jogadores (QR sempre funciona)', () => {
+  const eng = new GameEngine();
+  assert.equal(eng.standardCode, '123456'); // padrão sem PIN_FIXO configurado
+  const first = eng.joinStandard('123456', 'Prof');
+  assert.ok(first.ok, first.error);
+  assert.equal(first.role, 'host');
+  assert.equal(first.room.code, '123456');
+  assert.ok(first.hostToken);
+  const second = eng.joinStandard('123456', 'Ana');
+  assert.equal(second.role, 'player');
+  assert.equal(second.player.nick, 'Ana');
+  assert.equal(eng.joinStandard('999999', 'Beto').code, 'not_found');
+  // Depois de encerrar, a próxima pessoa que entrar volta a ser o host.
+  assert.ok(eng.host('123456', first.hostToken, 'close').ok);
+  const again = eng.joinStandard('123456', 'OutraProf');
+  assert.equal(again.role, 'host');
+  assert.notEqual(again.hostToken, first.hostToken);
+  // Com PIN_FIXO, o código padrão é esse PIN.
+  const engFixed = new GameEngine({ fixedPin: '654321' });
+  assert.equal(engFixed.standardCode, '654321');
+  assert.equal(engFixed.joinStandard('123456', 'Ana').code, 'not_found');
+  assert.equal(engFixed.joinStandard('654321', 'Prof').role, 'host');
+  // Desligado explicitamente, ninguém vira host pelo código padrão.
+  const engOff = new GameEngine({ standardCode: false });
+  assert.equal(engOff.standardCode, null);
+  assert.equal(engOff.joinStandard('123456', 'Ana').code, 'not_found');
+});
+
+test('ícone obrigatório: personagem genérico automático, escolhido válido e inválido recusado', () => {
+  const eng = new GameEngine();
+  const { room } = eng.createRoom();
+  const a = eng.joinRoom(room.code, 'Ana'); // sem escolher nada: recebe um genérico
+  assert.ok(a.ok); assert.match(a.player.av, /^icon:[a-z]+$/); assert.ok(a.player.icon);
+  const b = eng.joinRoom(room.code, 'Beto', 'icon:panda');
+  assert.equal(b.player.av, 'icon:panda'); assert.equal(b.player.icon, 'panda');
+  assert.equal(eng.joinRoom(room.code, 'Carol', 'icon:inexistente').code, 'avatar');
+  const bot = eng.joinRoom(room.code, 'RoboZeca', undefined, { bot: true });
+  assert.match(bot.player.av, /^icon:[a-z]+$/);
+  const hv = eng.hostView(room);
+  assert.equal(hv.players.find((p) => p.nick === 'Beto').av, 'icon:panda');
+  assert.ok(hv.players.every((p) => p.av && p.av.startsWith('icon:') === (p.nick !== 'Ana' ? true : true)));
 });

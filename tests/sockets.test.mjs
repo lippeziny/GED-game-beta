@@ -192,3 +192,28 @@ test('hint:request pelo socket: desconto, isolamento entre jogadores e host recu
   assert.equal(host.last('state').players.find((p) => p.id === jb.playerId).hintPenalty, 0);
   void engine;
 });
+
+test('código padrão pelo socket: primeiro player:join vira host, o segundo vira jogador', async () => {
+  const { io } = boot();
+  const first = io.connect();
+  const r1 = await first.call('player:join', { code: '123456', nick: 'Prof' });
+  assert.ok(r1.ok, r1.error);
+  assert.equal(r1.role, 'host');
+  assert.equal(r1.code, '123456');
+  assert.equal(r1.view.role, 'host');
+  assert.equal(r1.view.standardCode, '123456');
+  const second = io.connect();
+  const r2 = await second.call('player:join', { code: '123456', nick: 'Ana', avatar: 'icon:gato' });
+  assert.ok(r2.ok, r2.error);
+  assert.equal(r2.view.role, 'player');
+  assert.equal(r2.view.me.nick, 'Ana');
+  await wait();
+  // Quem virou host pode iniciar a partida normalmente.
+  assert.ok((await first.call('host:action', { action: 'start' })).ok);
+  await wait();
+  assert.equal(first.last('state').phase, 'question');
+  assert.equal(first.last('state').settings.classificationMode, 'roundEnd');
+  // Código que não é o padrão (e sem sala) continua recusado.
+  const third = io.connect();
+  assert.equal((await third.call('player:join', { code: '999999', nick: 'Beto' })).code, 'not_found');
+});

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Search, Upload, X } from 'lucide-react';
 import Cropper from './Cropper.jsx';
+import CharacterIcon, { CHARACTERS } from './Characters.jsx';
 
 const SUGGESTIONS = ['gato', 'astronauta', 'robô', 'pizza', 'paisagem', 'cachorro'];
 
@@ -12,9 +13,10 @@ async function searchWeb(q) {
   } catch { return { ok: false, error: 'Sem conexão para buscar imagens. Envie uma foto do aparelho.' }; }
 }
 
-// Escolha da foto: busca em provedores gratuitos (via servidor) ou arquivo/câmera, seguida do recorte.
+// Escolha do ícone (obrigatório): personagem genérico fixo, busca em provedores
+// gratuitos (via servidor) ou arquivo/câmera, seguida do recorte para fotos.
 export default function AvatarPicker({ onClose, onPick }) {
-  const [tab, setTab] = useState('web');
+  const [tab, setTab] = useState('chars');
   const [q, setQ] = useState('');
   const [state, setState] = useState({ loading: false, results: null, error: '' });
   const [cropSrc, setCropSrc] = useState('');
@@ -36,15 +38,27 @@ export default function AvatarPicker({ onClose, onPick }) {
 
   return (
     <div className="dh-sheet-bg" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className="dh-sheet" role="dialog" aria-modal="true" aria-label="Escolher foto de perfil">
-        <div className="dh-sheet-head"><h2>{cropSrc ? 'Ajuste sua foto' : 'Sua foto no pódio'}</h2><button type="button" className="dh-x" onClick={onClose} aria-label="Fechar"><X size={18} /></button></div>
+      <section className="dh-sheet" role="dialog" aria-modal="true" aria-label="Escolher ícone de perfil">
+        <div className="dh-sheet-head"><h2>{cropSrc ? 'Ajuste sua foto' : 'Seu ícone no pódio'}</h2><button type="button" className="dh-x" onClick={onClose} aria-label="Fechar"><X size={18} /></button></div>
         {cropSrc ? <Cropper src={cropSrc} onBack={() => setCropSrc('')} onDone={onPick} /> : (
           <>
             <div className="dh-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={tab === 'chars'} className={tab === 'chars' ? 'on' : ''} onClick={() => setTab('chars')}>Personagens</button>
               <button type="button" role="tab" aria-selected={tab === 'web'} className={tab === 'web' ? 'on' : ''} onClick={() => setTab('web')}><Search size={15} /> Buscar na web</button>
               <button type="button" role="tab" aria-selected={tab === 'device'} className={tab === 'device' ? 'on' : ''} onClick={() => setTab('device')}><Upload size={15} /> Do aparelho</button>
             </div>
-            {tab === 'web' ? (
+            {tab === 'chars' ? (
+              <>
+                <p className="dh-muted left">Personagens genéricos fixos do jogo — toque para usar como seu ícone:</p>
+                <div className="dh-chargrid">
+                  {CHARACTERS.map((c) => (
+                    <button type="button" key={c.id} className="dh-charbtn" onClick={() => onPick(`icon:${c.id}`)} title={c.name} aria-label={`Usar personagem ${c.name}`}>
+                      <CharacterIcon id={c.id} size={58} /><span>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : tab === 'web' ? (
               <>
                 <form className="dh-searchrow" onSubmit={(e) => { e.preventDefault(); run(); }}>
                   <input className="dh-input" type="search" enterKeyHint="search" placeholder="Ex.: gato, astronauta, robô…" value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} aria-label="Buscar imagem" autoFocus />

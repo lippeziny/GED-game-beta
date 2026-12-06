@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, Clock, Copy, Hourglass, Info, Lightbulb, LogOut, Trophy } from 'lucide-react';
 import Explorer from '../components/Explorer.jsx';
 import PreviewPane from '../components/DocViewer.jsx';
-import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
+import { RoundResults, Standings } from '../components/Ranking.jsx';
+import PodiumShow from '../components/podium/PodiumShow.jsx';
 import { Countdown, Question } from './Host.jsx';
 import { fmtClock, fmtSeconds, inviteUrl, ordinal } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
@@ -102,8 +103,7 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
   if (v.phase === 'finished') {
     return (
       <main className="dh-stage final">
-        <h1 className="dh-final-title">Pódio</h1>
-        <Podium rows={v.standings.slice(0, 3)} totalLevels={v.totalLevels} />
+        <PodiumShow rows={v.standings} code={v.code} />
         <section className="dh-resultcard compact"><h2>Você ficou em {me.pos ? ordinal(me.pos) : '—'} lugar</h2>
           <dl className="dh-stats"><div><dt>Pontuação total</dt><dd>{me.total}</dd></div><div><dt>Tempo total</dt><dd>{fmtSeconds(me.totalMs)}</dd></div><div><dt>Níveis concluídos</dt><dd>{me.levelsDone}/{v.totalLevels}</dd></div><div><dt>Erros</dt><dd>{me.totalErrors}</dd></div><div><dt>Colocação</dt><dd>{me.pos ? ordinal(me.pos) : '—'}</dd></div></dl></section>
         <section className="dh-panel wide dh-leaderboard-panel"><div className="dh-leaderboard-title"><div><h2>Classificação completa</h2><p>Posição final da partida.</p></div></div><Standings rows={v.standings} meId={me.id} /></section>

@@ -531,6 +531,7 @@ body{transition:background-color .25s ease}
 
 /* ===== Classificação ao vivo (telão do professor) ===== */
 .dh-proj-side{display:grid;gap:16px;align-content:start;min-width:0}
+@media(min-width:900px){.dh-two.single{grid-template-columns:1fr!important}}
 .dh-live-panel{overflow:hidden}
 .dh-liveboard{display:grid;gap:10px}
 .dh-live-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -557,3 +558,26 @@ body{transition:background-color .25s ease}
 .dh-question-leader{width:min(900px,100%);margin:0 auto;text-align:center;color:#ffffffd9;font-size:1rem}
 @media(prefers-reduced-motion:reduce){.dh-live-head .dh-live-pill i{animation:none!important}}
 @media(max-width:640px){.dh-lb-live{grid-template-columns:44px 34px minmax(0,1fr) 44px 52px}.dh-lb-lastpt{display:none}}
+
+/* ===== Código padrão da apresentação (tela inicial) ===== */
+.dh-standard{display:flex;gap:16px;align-items:center;background:linear-gradient(150deg,var(--h1),var(--h2) 55%,var(--h3));color:#fff;border-radius:22px;padding:18px 20px;box-shadow:0 14px 34px var(--shadow)}
+.dh-standard-txt{flex:1;display:grid;gap:6px;justify-items:start}
+.dh-standard-txt h2{margin:0;font-size:1.7rem;letter-spacing:.06em}
+.dh-standard-txt p{margin:0;font-size:.88rem;line-height:1.45;color:#ffffffd9}
+.dh-standard-qr{background:#fff;border-radius:16px;padding:10px;display:grid;justify-items:center;gap:4px;color:var(--ink);flex:none}
+.dh-standard-qr svg{max-width:100%;height:auto}
+.dh-standard-qr small{font-size:.68rem;font-weight:800;color:var(--mut)}
+@media(max-width:560px){.dh-standard{flex-direction:column}.dh-standard-txt{justify-items:center;text-align:center}}
+
+/* ===== Seletor de personagens genéricos ===== */
+.dh-chargrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.dh-charbtn{display:grid;justify-items:center;gap:2px;border:2px solid var(--line);background:var(--soft);border-radius:16px;padding:10px 6px;color:var(--ink);font-weight:800;font-size:.8rem}
+.dh-charbtn:hover,.dh-charbtn:focus-visible{border-color:var(--pri);background:var(--tint)}
+
+/* ===== Animação de pódio final (Canvas) ===== */
+.dh-podiumshow{position:relative;width:min(1180px,100%);margin:4px auto 18px;aspect-ratio:16/9;border-radius:24px;overflow:hidden;box-shadow:0 24px 60px rgba(20,12,60,.45);background:#191038;border:1px solid rgba(255,255,255,.14)}
+.dh-podiumshow canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.dh-podium-replay{position:absolute;right:12px;bottom:12px;z-index:2;background:rgba(18,14,38,.82);color:#fff;border-color:rgba(255,255,255,.35);backdrop-filter:blur(4px)}
+.dh-podium-replay:hover{background:rgba(18,14,38,.95)}
+@media(max-width:640px){.dh-podiumshow{aspect-ratio:4/5;border-radius:18px}}
+.dh-stage.final .dh-podiumshow{width:min(1240px,100%)}

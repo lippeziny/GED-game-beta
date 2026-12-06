@@ -52,7 +52,7 @@ test('foto do jogador: formato, assinatura e tamanho validados; visão só expõ
   const eng = new GameEngine(); const { room, hostToken } = eng.createRoom();
   assert.equal(eng.joinRoom(room.code, 'Ana', 'lixo').code, 'avatar');
   const a = eng.joinRoom(room.code, 'Ana', jpeg()); assert.ok(a.ok); assert.ok(a.player.av);
-  const b = eng.joinRoom(room.code, 'Beto'); assert.ok(b.ok); assert.equal(b.player.av, null);
+  const b = eng.joinRoom(room.code, 'Beto'); assert.ok(b.ok); assert.match(b.player.av, /^icon:[a-z]+$/); // sem foto: personagem genérico automático
   const view = eng.playerView(room, a.player); assert.equal(JSON.stringify(view).includes('base64'), false);
   assert.equal(eng.hostView(room).players.find((p) => p.nick === 'Ana').av, a.player.av);
   assert.equal(eng.avatarOf(room.code, a.player.id).mime, 'image/jpeg'); assert.equal(eng.avatarOf(room.code, b.player.id), null);

@@ -52,9 +52,15 @@ export function useGame() {
   const join = useCallback(async (code, nick, avatar) => {
     const r = await emitAck('player:join', { code, nick, avatar });
     if (!r.ok) return r;
+    if (r.role === 'host') {
+      // Código padrão: primeira pessoa que entrou virou o apresentador da sala.
+      const s = { role: 'host', code: r.code, hostToken: r.hostToken }; session.save(s); setSess(s); setView(r.view); setEnded(null);
+      toast('Você é o apresentador da sala. Os demais entram como jogadores com o mesmo PIN/QR.');
+      return r;
+    }
     const s = { role: 'player', code: r.code, playerId: r.playerId, token: r.token, nick }; session.save(s); setSess(s); stamp.current = performance.now(); setView(r.view); setEnded(null);
     return r;
-  }, []);
+  }, [toast]);
 
   const hostAction = useCallback(async (action, arg) => { const r = await emitAck('host:action', { action, arg }); if (!r.ok) toast(r.error); return r; }, [toast]);
   const openDoc = useCallback((fileId) => emitAck('doc:open', { fileId }), []);

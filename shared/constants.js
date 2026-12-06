@@ -4,6 +4,15 @@ export const COUNTDOWN_MS = 3000;
 export const MAX_PLAYERS = 60;
 export const NICK_MIN = 2;
 export const NICK_MAX = 20;
+// Ícones genéricos fixos (personagens desenhados no cliente, sem imagens externas).
+// O jogador pode trocar por uma foto, mas nunca fica sem ícone: quem entra sem
+// escolher recebe um destes automaticamente. Valor salvo: "icon:<id>".
+export const GENERIC_ICON_IDS = ['raposa', 'gato', 'panda', 'robo', 'astronauta', 'pinguim', 'sapo', 'coruja', 'urso', 'dino', 'unicornio', 'estrela'];
+export const parseGenericIcon = (v) => {
+  if (typeof v !== 'string' || !v.startsWith('icon:')) return null;
+  const id = v.slice(5);
+  return GENERIC_ICON_IDS.includes(id) ? id : null;
+};
 // Pontuação por colocação (configurável: PONTOS_POR_COLOCACAO no ambiente, ex. "1000,900,800").
 export const DEFAULT_POINTS = [1000, 900, 800, 700, 600];
 export const MIN_POINTS = 100; // piso para colocações além da tabela

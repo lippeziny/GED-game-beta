@@ -54,7 +54,13 @@ if (publicUrlRaw && !publicUrl) console.warn('PUBLIC_URL inválida (use http(s):
 // Depuração (spectate): ver a tela de cada jogador. Só p/ teste local —
 // desligada por padrão; na versão final publicada deixe desligada.
 const debugSpectate = process.env.DEBUG_SPECTATE === '1' || process.env.DEBUG_SPECTATE === 'true';
-const engine = new GameEngine({ points: parsePoints(process.env.PONTOS_POR_COLOCACAO), errorPenalty: Number.isFinite(penalty) && penalty >= 0 && process.env.PENALIDADE_POR_ERRO ? penalty : ERROR_PENALTY, fixedPin, publicUrl, debugSpectate });
+// Código padrão da sala (apresentação): a primeira pessoa que entra com ele
+// vira o host; as demais, jogadores. STANDARD_ROOM_CODE troca o código
+// (6 dígitos) ou "off" desliga; sem a variável vale o PIN_FIXO ou 123456.
+const standardRaw = (process.env.STANDARD_ROOM_CODE || '').trim();
+const standardCode = /^(off|none|0)$/i.test(standardRaw) ? false : (normalizeFixedPin(standardRaw) || null);
+if (standardRaw && standardCode !== false && !standardCode && !fixedPin) console.warn('STANDARD_ROOM_CODE inválido (6 dígitos ou "off"); usando o padrão 123456.');
+const engine = new GameEngine({ points: parsePoints(process.env.PONTOS_POR_COLOCACAO), errorPenalty: Number.isFinite(penalty) && penalty >= 0 && process.env.PENALIDADE_POR_ERRO ? penalty : ERROR_PENALTY, fixedPin, publicUrl, debugSpectate, standardCode });
 const store = process.env.PERSISTENCE === 'off' ? new NullStore() : new FileStore(DATA_DIR);
 engine.restore(store.load());
 const botRunner = new BotRunner(engine);
@@ -104,9 +110,14 @@ app.get('/api/avatar/:code/:id', (req, res) => {
 
 const distPath = path.resolve(__dirname, '../dist');
 const indexHtml = path.join(distPath, 'index.html');
+app.get('/api/config', (_req, res) => {
+  // Configuração pública mínima p/ a tela inicial (código padrão + URL do QR).
+  res.json({ standardCode: engine.standardCode || '', fixedPin: Boolean(engine.fixedPin), publicUrl: engine.publicUrl || '', debugSpectate: Boolean(engine.debugSpectate) });
+});
+
 app.get('/health', (_req, res) => {
   const buildReady = !isProd || existsSync(indexHtml);
-  res.status(buildReady ? 200 : 503).json({ ok: buildReady, service: 'drive-hunt-ged', buildReady, rooms: engine.rooms.size, fixedPin: Boolean(engine.fixedPin), debugSpectate: Boolean(engine.debugSpectate), persistence: store.ok === false ? 'indisponível' : store instanceof NullStore ? 'desligada' : 'arquivo' });
+  res.status(buildReady ? 200 : 503).json({ ok: buildReady, service: 'drive-hunt-ged', buildReady, rooms: engine.rooms.size, fixedPin: Boolean(engine.fixedPin), standardCode: Boolean(engine.standardCode), debugSpectate: Boolean(engine.debugSpectate), persistence: store.ok === false ? 'indisponível' : store instanceof NullStore ? 'desligada' : 'arquivo' });
 });
 
 if (isProd) {

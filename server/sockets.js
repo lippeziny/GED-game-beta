@@ -172,8 +172,18 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
     on('player:join', (p, ack) => {
       const ip = ipOf(socket);
       if (failedJoin.blocked(ip)) return answer(ack, { ok: false, error: 'Muitas tentativas inválidas. Aguarde alguns minutos.', code: 'rate' });
-      const r = engine.joinRoom(str(p.code, 8), str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined);
+      const code = str(p.code, 8);
+      // Código padrão: a primeira pessoa que entra vira o host; as demais, jogadores.
+      const r = engine.standardCode && code === engine.standardCode
+        ? engine.joinStandard(code, str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined)
+        : engine.joinRoom(code, str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined);
       if (!r.ok) { if (['not_found', 'nick', 'duplicate', 'avatar'].includes(r.code)) failedJoin.take(ip); return answer(ack, r); }
+      if (r.role === 'host') {
+        bind(socket, { role: 'host', code: r.room.code, token: r.hostToken });
+        answer(ack, { ok: true, code: r.room.code, role: 'host', hostToken: r.hostToken, view: decorate(engine.hostView(r.room)) });
+        broadcast(r.room);
+        return;
+      }
       bind(socket, { role: 'player', code: r.room.code, playerId: r.player.id, token: r.token });
       answer(ack, { ok: true, code: r.room.code, playerId: r.player.id, token: r.token, late: r.late, view: decorate(engine.playerView(r.room, r.player)) });
       broadcast(r.room); // entrega a árvore se a rodada já estiver em andamento
