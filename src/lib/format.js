@@ -29,3 +29,12 @@ export function docContent(f) {
   ].join('\n');
 }
 export const fmtDateShort = (iso = '') => { const [y = '', m = '', d = ''] = iso.split('-'); return `${d}/${m}/${y.slice(2)}`; };
+
+// Link de entrada da sala. Com `publicUrl` (PUBLIC_URL do servidor) o QR Code
+// aponta para o endereço que os celulares alcançam — e, com PIN fixo, o QR
+// fica idêntico em todas as partidas. Sem ela, usa a origem atual da página.
+export function inviteUrl(code, publicUrl = '') {
+  const base = String(publicUrl || '').trim().replace(/\/+$/, '');
+  if (base) return `${base}/#/entrar/${code}`;
+  return `${window.location.origin}${window.location.pathname}#/entrar/${code}`;
+}

@@ -1,9 +1,9 @@
-# Drive Hunt GED — v1.9
+# Drive Hunt GED — v1.8
 
 Jogo educacional multiplayer de Gestão Eletrônica de Documentos. O professor cria a partida (PIN + link + QR Code), os alunos entram pelo celular e disputam de **1 a 10 rodadas** na mesma sessão (10 por padrão), localizando um documento-alvo **navegando manualmente** pelas pastas de uma empresa fictícia (não existe busca). Cada partida sorteia um conjunto diferente de documentos e apresenta desafios em formato de **situação-problema**, com contexto de trabalho e pistas de classificação.
 
 ## Como funciona
-- **Professor (apresentador):** não pontua nem aparece no ranking. Pode escolher um PIN permanente de 6 dígitos para a turma (salvo neste navegador), reutilizar o mesmo QR Code entre partidas no mesmo endereço e abrir o lobby em tela cheia. Controla: quantidade de rodadas, tempo de leitura da situação, tempo de procura, iniciar, pausar/retomar, encerrar rodada, avançar, bloquear entradas, permitir entrada tardia, remover participante e encerrar sessão.
+- **Professor (apresentador):** não pontua nem aparece no ranking. Controla: quantidade de rodadas, tempo de leitura da situação, tempo de procura, iniciar, pausar/retomar, encerrar rodada, avançar, bloquear entradas, permitir entrada tardia, remover participante e encerrar sessão.
 - **Jogadores:** entram por PIN, link ou QR Code com um apelido (único na sala, sem acento/caixa).
 - **Rodada:** leitura sincronizada da situação-problema (15 s por padrão, configurável entre 5 e 60 s) → contagem regressiva de 3 s → cronômetro de procura sincronizado → o jogador abre o documento → o servidor valida, registra tempo, colocação e pontos. O tempo de procura pode ser definido pelo professor (15 a 600 s, igual em todas as rodadas) ou deixado no padrão progressivo original (90 s no nível 1 até 360 s no nível 10). A rodada termina quando todos acham, o tempo limite acaba ou o professor encerra.
 - **Pontuação (tempo + erros):** a colocação da rodada vem do tempo (1000/900/800/700/600, depois −50 por colocação, mínimo 100) e cada documento errado aberto desconta 50 pontos (piso de 100 para quem concluiu). Reabrir o mesmo arquivo errado não conta de novo. Classificação final: mais pontos → menos erros → menor tempo total → ordem de entrada. Quem não conclui não pontua. Configurável em `PONTOS_POR_COLOCACAO` e `PENALIDADE_POR_ERRO`.
@@ -16,11 +16,17 @@ Jogo educacional multiplayer de Gestão Eletrônica de Documentos. O professor c
 - **Temas:** AMOLED (preto verdadeiro, cores foscas — tema padrão), Fosco claro, Lavanda, Oceano, Menta, Pôr do sol e Noite (botão de tema no topo); funciona junto com alto contraste e tamanho de texto. A barra do topo é fixa, com vidro fosco.
 - **Servidor é a autoridade:** tempo, validação do alvo, pontos e ranking. O cliente nunca recebe qual arquivo é o alvo; só envia o id do arquivo aberto.
 
-## PIN e QR Code permanentes para a turma
-Na tela inicial do professor, marque **Usar PIN e QR Code fixos**, informe os seis dígitos desejados e crie a sala. A preferência fica salva no navegador do professor; ao criar novas partidas ou usar **Criar nova partida**, o PIN será reutilizado. No lobby, **Baixar QR** exporta o convite em SVG para imprimir ou projetar. O mesmo QR continua apontando para a sala enquanto o endereço do jogo e o PIN forem mantidos. Uma sala ativa não pode ser sobrescrita: encerre-a antes de reutilizar o PIN. A persistência das salas no servidor continua dependendo da configuração de armazenamento (`PERSISTENCE` / `DATA_DIR`).
-
 ## Modo teste com bots (sandbox)
 Na tela inicial há o botão **Modo teste com bots**: ele cria uma sala de teste com jogadores simulados no próprio servidor. Você controla a partida como professor e acompanha o que cada bot está fazendo, sem precisar de ninguém de verdade. Dá para ajustar a quantidade de bots (0 a 40), a velocidade, o perfil (Equilibrada, Turma comum, Só especialistas, Só iniciantes ou Caótica) e o avanço automático de nível. Outras pessoas também podem entrar pelo PIN e jogar junto com os bots. O botão **Relatório de simulação** roda uma partida inteira de 10 níveis em segundos (relógio virtual) e mostra tempos, erros e dificuldade por nível. No terminal, o mesmo relatório sai com `npm run simular -- 20 7 turma`.
+
+## PIN fixo, QR Code fixo e tela de projetor
+
+Para jogar na sala de aula com o computador no projetor, a tela do professor foi otimizada para telas grandes (desktop 1080p+): PIN gigante, QR Code grande, jogadores em ladrilhos coloridos no lobby, cronômetro e progresso em destaque durante a rodada — e, durante a busca, **o telão não mostra o documento-alvo** (nem a situação-problema), só quantos já encontraram e quem ainda procura, como nos quizzes projetados. O botão **“Projetor (tela cheia)”** coloca a página em tela cheia.
+
+- **PIN fixo (servidor):** defina `PIN_FIXO=123456` no ambiente (ver `.env.example`). Toda partida nova nasce com esse PIN; se uma sala com ele estiver ativa, a criação é recusada até encerrá-la — encerrada, a próxima partida reusa o mesmo PIN na hora.
+- **PIN fixo (tela inicial):** sem configurar o servidor, o professor pode marcar **“Usar PIN fixo”** ao criar a partida e digitar um PIN de 6 dígitos; ele fica salvo neste aparelho e é reusado nas próximas partidas (inclusive em “Criar nova partida”). Se o servidor tiver `PIN_FIXO`, esse vale sobre o campo da tela.
+- **QR Code fixo:** o QR codifica `PUBLIC_URL` + PIN. Com `PUBLIC_URL=https://seu-jogo.exemplo.com` (endereço que os celulares alcançam) e PIN fixo, o QR **nunca muda**: use “Baixar QR Code” no lobby (baixa o SVG) uma única vez, imprima/projete o cartaz e reaproveite em todas as aulas. Sem `PUBLIC_URL`, o QR usa a origem da página aberta pelo professor.
+- **Depuração — ver a tela do jogador (spectate):** com `DEBUG_SPECTATE=1` no servidor, o painel **Depuração** aparece para o professor: lista quem está na sala e, ao escolher um jogador, mostra a tela dele ao vivo (fase atual, pasta onde está navegando e documento aberto, relatados pelo aparelho dele). É **só para depuração/teste local** — vem desligado por padrão, o servidor recusa os eventos com a flag desligada e **não deve ser ativado na versão final publicada**.
 
 ## Executar localmente
 ```bash
@@ -50,16 +56,12 @@ tests/   engine.test.mjs · sockets.test.mjs · bots.test.mjs · parsePoints.tes
 - Instância única: o estado vive em um processo. Para escalar horizontalmente seria necessário Redis adapter + banco.
 - Front em outro domínio: defina `CLIENT_ORIGIN` e aponte o cliente ao servidor (hoje ele usa a mesma origem).
 
-## Novidades da v1.9
-- **PIN fixo por turma:** escolha um PIN de 6 dígitos na tela inicial, salve a preferência neste navegador e reutilize o código (e o QR do mesmo endereço) nas partidas seguintes. QR Code exportável em SVG e lobby com modo de apresentação em tela cheia, layout de projetor e painel de participantes.
-- Testes: 56 testes (`npm test`), todos passando.
-
 ## Novidades da v1.8
 - **Busca de foto de perfil corrigida:** a busca do Openverse sempre falhava porque pedia `page_size=24` e a API anônima só aceita até 20 (devolvia 401). Agora pede 20 por página e, se o Openverse falhar, o Wikimedia Commons entra como reserva.
 - **Temas novos:** AMOLED (fundo preto de verdade, cores foscas e suaves) e Fosco claro (tons claros e suaves); o AMOLED é o tema padrão. Barra do topo fixa com vidro fosco.
 - **Sair da sala:** jogador tem o botão “Sair da sala” no lobby, na leitura, na contagem, durante a busca, no resultado da rodada e no pódio. O professor tem “Encerrar sala” no lobby e “Criar nova partida” no pódio final. Quem sai é removido da rodada (ela não fica presa esperando) e pode voltar com o mesmo apelido; a sessão antiga não é restaurada.
 - **Novidades úteis:** painel “Como jogar” na tela inicial; PIN e link da sala também para o jogador no lobby; “Copiar PIN” no lobby do professor.
-- Testes: 54 testes (`npm test`), todos passando, e o `scripts/e2e.mjs` agora cobre sair/fechar sala e a busca real de imagens.
+- Testes: 59 testes (`npm test`), todos passando, e o `scripts/e2e.mjs` agora cobre sair/fechar sala e a busca real de imagens.
 
 ## Novidades da v1.7
 - Modo teste com bots ligado de ponta a ponta: botão na tela inicial, painel do professor com o que cada bot está fazendo, relatório de simulação no navegador e no terminal (`npm run simular`), bots entram, jogam, desistem e voltam após reinício.
@@ -82,5 +84,5 @@ tests/   engine.test.mjs · sockets.test.mjs · bots.test.mjs · parsePoints.tes
 Identidade vinculada ao socket (token do professor/jogador nunca vem do payload após a autenticação), comparação de tokens em tempo constante, validação de tipo/tamanho de todo evento, limite de eventos por socket, limite de tentativas inválidas de PIN/retomada e de criação de salas por IP, isolamento por sala, uma conclusão por jogador por nível, bloqueio de pontos retroativos.
 
 ## O que foi testado
-`npm test` (56 testes, todos passando, incluindo PIN fixo, sair/fechar sala, a correção da busca de imagens, o modo teste com bots, a pausa durante a leitura e a desistência de bot no meio da rodada). `npm run simular` gera o relatório de 10 níveis no terminal. `scripts/e2e.mjs` testa o servidor de verdade (com o pacote real `socket.io`): cria uma sala de teste, entra um humano, pausa e retoma durante a leitura, abre documento errado e depois o alvo, confere pontos e ranking, avança de nível, testa sair/fechar sala e a busca real de imagens — rode com o servidor no ar (`PORT=3100 node scripts/e2e.mjs`). O build Vite (`npm run build`) e o `/health` com `buildReady: true` foram verificados em produção local.
+`npm test` (59 testes, todos passando, incluindo sair/fechar sala, a correção da busca de imagens, o modo teste com bots, a pausa durante a leitura, a desistência de bot no meio da rodada, o PIN fixo e a depuração spectate ligada/desligada). `npm run simular` gera o relatório de 10 níveis no terminal. `scripts/e2e.mjs` testa o servidor de verdade (com o pacote real `socket.io`): cria uma sala de teste, entra um humano, pausa e retoma durante a leitura, abre documento errado e depois o alvo, confere pontos e ranking, avança de nível, testa sair/fechar sala e a busca real de imagens — rode com o servidor no ar (`PORT=3100 node scripts/e2e.mjs`). O build Vite (`npm run build`) e o `/health` com `buildReady: true` foram verificados em produção local.
 **Ainda não verificado:** visual dos ícones reais e de QR Code legível por câmera de celular, teste em celular de verdade, publicação na internet (Render).

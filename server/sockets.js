@@ -3,12 +3,17 @@ import { Bucket, KeyedLimiter } from './ratelimit.js';
 
 const str = (v, max = 64) => (typeof v === 'string' && v.length <= max ? v : '');
 
-export function registerSockets(io, engine, { store, trustProxy = false, log = console, bots = null } = {}) {
+export function registerSockets(io, engine, { store, trustProxy = false, log = console, bots = null, debugSpectate = false } = {}) {
   const sockets = new Map(); // socket.id -> socket (somente os já vinculados a uma sala)
   const byRoom = new Map();  // code -> Set<socket.id>
   const failedJoin = new KeyedLimiter(12, 5 * 60 * 1000);
   const createLimit = new KeyedLimiter(15, 10 * 60 * 1000);
   const pending = new Map(); // code -> timeout (agrupa rajadas de eventos em uma transmissão)
+  // Tela atual de cada jogador (depuração): pasta onde está + documento aberto.
+  // Fica só em memória neste adaptador (nunca persiste nem vai para outros jogadores).
+  const screens = new Map(); // `${code}:${playerId}` -> { path, preview, view, updatedAt }
+  const debugOn = () => Boolean(debugSpectate || engine.debugSpectate);
+  const decorate = (view) => { if (view && typeof view === 'object') view.debugSpectate = debugOn(); return view; };
 
   const ipOf = (socket) => {
     const fwd = trustProxy && String(socket.handshake?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
@@ -32,13 +37,21 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
   function sendView(socket, room) {
     const d = socket.data;
     if (d.role === 'host') {
-      const view = engine.hostView(room);
+      const view = decorate(engine.hostView(room));
       if (room.sandbox && bots) view.sandbox = bots.info(room); // painel dos bots, só para o professor
+      if (debugOn()) {
+        // Resumo da tela de cada jogador, só para o painel de depuração do professor.
+        const botLoc = room.sandbox && bots ? new Map(bots.info(room).bots.map((b) => [b.id, b])) : null;
+        view.debugPlayers = view.players.map((p) => ({
+          id: p.id, nick: p.nick, online: p.online, bot: p.bot, status: p.status, wrong: p.wrong, total: p.total,
+          screen: screens.get(`${room.code}:${p.id}`) || (botLoc?.get(p.id) ? { path: botLoc.get(p.id).location, preview: null, view: 'list', botStatus: botLoc.get(p.id).status } : null),
+        }));
+      }
       socket.emit('state', view);
     } else {
       const p = room.players.find((x) => x.id === d.playerId);
-      if (!p || p.removed) { socket.emit('kicked'); unbind(socket); return; }
-      const view = engine.playerView(room, p);
+      if (!p || p.removed) { screens.delete(`${room.code}:${d.playerId}`); socket.emit('kicked'); unbind(socket); return; }
+      const view = decorate(engine.playerView(room, p));
       socket.emit('state', view);
       const needTree = ['countdown', 'playing', 'paused'].includes(room.phase) && view.me.eligible && d.treeLevel !== room.level;
       if (needTree) { d.treeLevel = room.level; socket.emit('tree', { level: room.level, root: engine._tree(room, room.level).root }); }
@@ -48,11 +61,20 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
   function broadcast(room) {
     const ids = byRoom.get(room.code); if (!ids) return;
     for (const id of [...ids]) { const s = sockets.get(id); if (s) sendView(s, room); }
-    if (room.phase === 'closed') { for (const id of [...ids]) { const s = sockets.get(id); if (s) { s.emit('closed', room.code); unbind(s); } } byRoom.delete(room.code); }
+    if (room.phase === 'closed') {
+      for (const k of [...screens.keys()]) if (k.startsWith(`${room.code}:`)) screens.delete(k);
+      for (const id of [...ids]) { const s = sockets.get(id); if (s) { s.emit('closed', room.code); unbind(s); } } byRoom.delete(room.code);
+    }
+  }
+
+  // Atualiza só as telas de professor(es) — usada pelo relato de tela do jogador (depuração).
+  function pushHostViews(room) {
+    const ids = byRoom.get(room.code); if (!ids) return;
+    for (const id of [...ids]) { const s = sockets.get(id); if (s && s.data?.role === 'host') sendView(s, room); }
   }
 
   engine.onChange = (room, deletedCode) => {
-    if (deletedCode) { byRoom.delete(deletedCode); }
+    if (deletedCode) { byRoom.delete(deletedCode); for (const k of [...screens.keys()]) if (k.startsWith(`${deletedCode}:`)) screens.delete(k); }
     if (room && !pending.has(room.code)) {
       pending.set(room.code, setTimeout(() => { pending.delete(room.code); const r = engine.rooms.get(room.code); if (r) broadcast(r); }, 40));
     }
@@ -73,13 +95,14 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       try { handler(payload, ack); } catch (e) { log.error(`Erro no evento ${event}:`, e); answer(ack, { ok: false, error: 'Erro interno. Tente novamente.' }); }
     });
 
-    on('host:create', (_p, ack) => {
+    on('host:create', (p, ack) => {
       if (!createLimit.take(ipOf(socket))) return answer(ack, { ok: false, error: 'Muitas salas criadas deste endereço. Aguarde alguns minutos.', code: 'rate' });
-      const fixedPin = _p.fixedPin === undefined ? null : (typeof _p.fixedPin === 'string' ? _p.fixedPin : '');
-      const r = engine.createRoom({ fixedPin });
+      // PIN fixo opcional pedido na tela (6 dígitos); vazio = PIN fixo do ambiente ou sorteio.
+      const pin = typeof p.pin === 'string' && p.pin.trim() ? p.pin : null;
+      const r = engine.createRoom({ pin });
       if (!r.ok) return answer(ack, r);
       bind(socket, { role: 'host', code: r.room.code, token: r.hostToken });
-      answer(ack, { ok: true, code: r.room.code, hostToken: r.hostToken, view: engine.hostView(r.room) });
+      answer(ack, { ok: true, code: r.room.code, hostToken: r.hostToken, view: decorate(engine.hostView(r.room)) });
     });
 
     on('host:resume', (p, ack) => {
@@ -87,7 +110,7 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       const r = engine.resumeHost(code, token);
       if (!r.ok) return answer(ack, r);
       bind(socket, { role: 'host', code: r.room.code, token });
-      const view = engine.hostView(r.room);
+      const view = decorate(engine.hostView(r.room));
       if (r.room.sandbox && bots) view.sandbox = bots.info(r.room);
       answer(ack, { ok: true, code: r.room.code, view });
     });
@@ -106,7 +129,7 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       if (typeof p.mix === 'string' && p.mix) cfg.mix = p.mix;
       bots.addBots(room, Math.max(0, Math.floor(Number(p.bots) || 0)), { mix: cfg.mix });
       bind(socket, { role: 'host', code: room.code, token: r.hostToken });
-      const view = engine.hostView(room);
+      const view = decorate(engine.hostView(room));
       view.sandbox = bots.info(room);
       answer(ack, { ok: true, code: room.code, hostToken: r.hostToken, view });
     });
@@ -152,7 +175,7 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       const r = engine.joinRoom(str(p.code, 8), str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined);
       if (!r.ok) { if (['not_found', 'nick', 'duplicate', 'avatar'].includes(r.code)) failedJoin.take(ip); return answer(ack, r); }
       bind(socket, { role: 'player', code: r.room.code, playerId: r.player.id, token: r.token });
-      answer(ack, { ok: true, code: r.room.code, playerId: r.player.id, token: r.token, late: r.late, view: engine.playerView(r.room, r.player) });
+      answer(ack, { ok: true, code: r.room.code, playerId: r.player.id, token: r.token, late: r.late, view: decorate(engine.playerView(r.room, r.player)) });
       broadcast(r.room); // entrega a árvore se a rodada já estiver em andamento
     });
 
@@ -162,7 +185,7 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       const r = engine.resumePlayer(str(p.code, 8), str(p.playerId, 64), str(p.token, 80));
       if (!r.ok) { failedJoin.take(ip); return answer(ack, r); }
       bind(socket, { role: 'player', code: r.room.code, playerId: r.player.id, token: r.player.token });
-      answer(ack, { ok: true, code: r.room.code, view: engine.playerView(r.room, r.player) });
+      answer(ack, { ok: true, code: r.room.code, view: decorate(engine.playerView(r.room, r.player)) });
       broadcast(r.room);
     });
 
@@ -171,6 +194,7 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       if (!d) return answer(ack, { ok: false, error: 'Você não está em uma sala.', code: 'auth' });
       const r = engine.leaveRoom(d.code, d.playerId, d.token);
       if (!r.ok) return answer(ack, r);
+      screens.delete(`${d.code}:${d.playerId}`);
       unbind(socket);
       answer(ack, { ok: true });
     });
@@ -182,8 +206,57 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       answer(ack, r);
     });
 
+    // ---- Depuração (spectate): só com DEBUG_SPECTATE=1 no servidor ----
+    // O jogador relata a própria tela (pasta atual + documento aberto). Nada
+    // disso é persistido nem enviado a outros jogadores: só ao professor.
+    on('player:screen', (p, ack) => {
+      const d = playerOf(socket);
+      if (!d) return answer(ack, { ok: false, error: 'Entre em uma sala primeiro.', code: 'auth' });
+      if (!debugOn()) return answer(ack, { ok: false, error: 'Depuração desativada.', code: 'debug_disabled' });
+      const names = (v, max = 8) => (Array.isArray(v) ? v.slice(0, max).map((x) => str(x, 90)).filter(Boolean) : []);
+      let preview = null;
+      if (p.preview && typeof p.preview === 'object') {
+        const fileId = str(p.preview.fileId, 16);
+        if (!/^f[0-9a-z]{2,8}$/.test(fileId)) return answer(ack, { ok: false, error: 'Documento inválido.' });
+        preview = {
+          fileId,
+          name: str(p.preview.name, 200),
+          pathNames: names(p.preview.pathNames),
+          verdict: ['checking', 'wrong', 'correct', 'error'].includes(p.preview.verdict) ? p.preview.verdict : null,
+        };
+      }
+      screens.set(`${d.code}:${d.playerId}`, {
+        path: names(p.path),
+        preview,
+        view: ['list', 'grid'].includes(p.view) ? p.view : 'list',
+        updatedAt: Date.now(),
+      });
+      const room = engine.getRoom(d.code);
+      if (room) pushHostViews(room);
+      answer(ack, { ok: true });
+    });
+
+    // O professor pede a visão completa de um jogador (a mesma `playerView`
+    // que ele recebe, mais a árvore quando ele está jogando e a tela relatada).
+    on('debug:playerView', (p, ack) => {
+      const h = hostOf(socket);
+      if (!h) return answer(ack, { ok: false, error: 'Ação restrita ao apresentador.', code: 'auth' });
+      if (!debugOn()) return answer(ack, { ok: false, error: 'Visualização de depuração desativada no servidor (DEBUG_SPECTATE=1 para ativar).', code: 'debug_disabled' });
+      const room = engine.getRoom(h.code);
+      if (!room) return answer(ack, { ok: false, error: 'Sala não encontrada.', code: 'not_found' });
+      const target = room.players.find((x) => x.id === str(p.playerId, 64) && !x.removed);
+      if (!target) return answer(ack, { ok: false, error: 'Participante não encontrado.', code: 'not_found' });
+      const view = decorate(engine.playerView(room, target));
+      const screen = screens.get(`${room.code}:${target.id}`)
+        || (room.sandbox && bots ? (() => { const b = bots.info(room).bots.find((x) => x.id === target.id); return b ? { path: b.location, preview: null, view: 'list', botStatus: b.status } : null; })() : null);
+      const tree = ['countdown', 'playing', 'paused'].includes(room.phase) && view.me.eligible
+        ? { level: room.level, root: engine._tree(room, room.level).root } : null;
+      answer(ack, { ok: true, view, tree, screen });
+    });
+
     socket.on('disconnect', () => {
       const d = socket.data;
+      if (d?.playerId) screens.delete(`${d.code}:${d.playerId}`);
       if (d?.role === 'player') engine.setOnline(d.code, d.playerId, false);
       else if (d?.role === 'host') { const room = engine.getRoom(d.code); if (room) engine.onChange(room); }
       unbind(socket);

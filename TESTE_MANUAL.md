@@ -21,14 +21,6 @@
 - [ ] Todos veem a situação-problema pelo mesmo intervalo; quando ele termina, a situação sai da tela dos jogadores.
 - [ ] A contagem de 3 segundos começa depois da leitura e é sincronizada.
 
-## PIN e QR Code fixos / apresentação
-- [ ] Marcar **Usar PIN e QR Code fixos** na tela inicial permite digitar exatamente 6 números.
-- [ ] Criar a sala usa o PIN escolhido; a preferência continua preenchida ao recarregar a tela inicial no mesmo navegador.
-- [ ] Tentar criar uma segunda sala ativa com o mesmo PIN mostra um aviso e não substitui a sala em andamento.
-- [ ] Encerrar a sala e criar outra permite reutilizar o mesmo PIN; **Criar nova partida** também mantém o PIN fixo.
-- [ ] **Baixar QR** exporta um SVG legível e o QR abre a entrada da sala no celular.
-- [ ] **Apresentar em tela cheia** abre o lobby para projetor e pode ser fechado com Esc.
-
 ## Partida
 - [ ] A navegação de pastas funciona por toque e clique.
 - [ ] Não existe campo ou botão de pesquisa de documentos.

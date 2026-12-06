@@ -63,22 +63,6 @@ test('fluxo completo via eventos: criar, entrar, iniciar, achar, ranking, pausar
   await wait(); assert.ok(players[0].s.last('closed') !== undefined || players[0].s.inbox.some(([e]) => e === 'closed'));
 });
 
-test('evento host:create cria PIN fixo e permite reutilizá-lo após o encerramento', async () => {
-  const { io, engine } = boot();
-  const host = io.connect();
-  const first = await host.call('host:create', { fixedPin: '654321' });
-  assert.equal(first.ok, true);
-  assert.equal(first.code, '654321');
-  const collision = await io.connect().call('host:create', { fixedPin: '654321' });
-  assert.equal(collision.code, 'pin_in_use');
-  assert.equal((await host.call('host:action', { action: 'close' })).ok, true);
-  await wait();
-  const again = await host.call('host:create', { fixedPin: '654321' });
-  assert.equal(again.ok, true);
-  assert.equal(again.code, '654321');
-  assert.equal(engine.getRoom('654321').phase, 'lobby');
-});
-
 test('reconexão do jogador e do professor em novos sockets', async () => {
   const { io, engine } = boot();
   const host = io.connect(); const { code, hostToken } = await host.call('host:create', {});
@@ -129,4 +113,56 @@ test("evento 'closed' carrega o PIN da sala encerrada", async () => {
   await wait();
   assert.equal(p.last('closed'), code);
   assert.equal(host.last('closed'), code);
+});
+
+test('host:create com PIN fixo pedido usa esse PIN; inválido é recusado', async () => {
+  const { io } = boot();
+  const bad = io.connect(); assert.equal((await bad.call('host:create', { pin: '12' })).code, 'pin');
+  const host = io.connect(); const c = await host.call('host:create', { pin: '123456' });
+  assert.ok(c.ok, c.error); assert.equal(c.code, '123456');
+  assert.equal(c.view.pinFixed, true);
+  const again = io.connect(); assert.equal((await again.call('host:create', { pin: '123456' })).code, 'pin_in_use');
+});
+
+test('depuração (spectate): desligada por padrão; ligada, professor vê a tela do jogador', async () => {
+  // Desligada: servidor recusa mesmo o professor.
+  {
+    const { io } = boot();
+    const host = io.connect(); const { code } = await host.call('host:create', {});
+    const ana = io.connect(); const j = await ana.call('player:join', { code, nick: 'Ana' });
+    assert.equal((await host.call('debug:playerView', { playerId: j.playerId })).code, 'debug_disabled');
+    assert.equal((await ana.call('player:screen', { path: ['Empresa'], preview: null })).code, 'debug_disabled');
+    await wait();
+    assert.equal(host.last('state').debugSpectate, false);
+    assert.equal(host.last('state').debugPlayers, undefined);
+  }
+  // Ligada: jogador relata a tela; professor recebe visão + tela; jogador não recebe debug.
+  {
+    const io = new FakeIO(); const engine = new GameEngine({ debugSpectate: true });
+    registerSockets(io, engine, { log: { error() {} } });
+    const host = io.connect(); const { code } = await host.call('host:create', {});
+    const ana = io.connect(); const j = await ana.call('player:join', { code, nick: 'Ana' });
+    const report = await ana.call('player:screen', {
+      path: ['Empresa', '01 - Recursos Humanos'],
+      preview: { fileId: 'fabc12', name: 'CONTRATO_ADMISSAO_RH_2024_V01.pdf', pathNames: ['Empresa', '01 - Recursos Humanos'], verdict: 'wrong' },
+      view: 'grid',
+    });
+    assert.ok(report.ok, report.error);
+    await wait();
+    const hv = host.last('state');
+    assert.equal(hv.debugSpectate, true);
+    assert.equal(hv.debugPlayers.length, 1);
+    assert.deepEqual(hv.debugPlayers[0].screen.path, ['Empresa', '01 - Recursos Humanos']);
+    assert.equal(hv.debugPlayers[0].screen.preview.name, 'CONTRATO_ADMISSAO_RH_2024_V01.pdf');
+    // A tela relatada NÃO vaza para a visão dos jogadores.
+    assert.equal(JSON.stringify(ana.last('state')).includes('CONTRATO_ADMISSAO'), false);
+    assert.equal(ana.last('state').debugPlayers, undefined);
+    // Professor pede a visão completa; jogador tentando o mesmo evento é recusado.
+    const spec = await host.call('debug:playerView', { playerId: j.playerId });
+    assert.ok(spec.ok, spec.error);
+    assert.equal(spec.view.me.nick, 'Ana');
+    assert.deepEqual(spec.screen.path, ['Empresa', '01 - Recursos Humanos']);
+    assert.equal((await ana.call('debug:playerView', { playerId: j.playerId })).code, 'auth');
+    assert.equal((await host.call('debug:playerView', { playerId: 'inexistente' })).code, 'not_found');
+  }
 });

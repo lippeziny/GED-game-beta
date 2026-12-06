@@ -4,11 +4,22 @@ import Explorer from '../components/Explorer.jsx';
 import PreviewPane from '../components/DocViewer.jsx';
 import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
 import { Countdown, Question } from './Host.jsx';
-import { fmtClock, fmtSeconds, ordinal } from '../lib/format.js';
+import { fmtClock, fmtSeconds, inviteUrl, ordinal } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 
 function Wait({ icon, title, children }) {
   return <main className="dh-stage center"><div className="dh-wait">{icon}<h1>{title}</h1>{children}</div></main>;
+}
+
+// Réplica de depuração: localiza o arquivo aberto pelo jogador na árvore que
+// o professor recebeu, para montar o mesmo painel de visualização.
+function findFileNode(root, fileId) {
+  if (!root) return null;
+  for (const ch of root.c || []) {
+    if (ch.id === fileId) return ch;
+    if (!ch.id) { const f = findFileNode(ch, fileId); if (f) return f; }
+  }
+  return null;
 }
 
 function Result({ v }) {
@@ -29,15 +40,30 @@ function Result({ v }) {
   );
 }
 
-export default function Player({ game, timer }) {
+export default function Player({ game, timer, debugScreen = null, debugMode = false }) {
   const v = game.view;
   const [doc, setDoc] = useState(null); // { file, path, verdict }
   const guard = useRef(false);
+  const screenRef = useRef({ path: [], view: 'list' });
+  const docRef = useRef(null);
+  docRef.current = doc;
   useEffect(() => { setDoc(null); guard.current = false; }, [v?.level, v?.phase === 'lobby']);
+  // Depuração (spectate): relata pasta atual + documento aberto ao servidor,
+  // para o professor ver esta tela. Só com DEBUG_SPECTATE=1 (v.debugSpectate).
+  const sendScreen = (previewDoc) => {
+    if (debugMode || !v?.debugSpectate || !game.reportScreen) return;
+    game.reportScreen({
+      path: screenRef.current.path, view: screenRef.current.view,
+      preview: previewDoc ? { fileId: previewDoc.file.id, name: previewDoc.file.n, pathNames: (previewDoc.path || []).map((p) => p.n), verdict: previewDoc.verdict } : null,
+    });
+  };
+  useEffect(() => { sendScreen(doc); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!v) return <Wait icon={<Clock size={36} />} title="Conectando à partida…" />;
   const me = v.me;
+  const handleScreen = (s) => { screenRef.current = s; sendScreen(docRef.current); };
 
   const openFile = async (file, path) => {
+    if (debugMode) return; // réplica de depuração: não chama o servidor
     setDoc({ file, path, verdict: 'checking' });
     if (guard.current) return;
     const res = await game.openDoc(file.id);
@@ -47,7 +73,7 @@ export default function Player({ game, timer }) {
 
   const leaveRoom = () => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); };
   const copyLink = async () => {
-    const link = `${window.location.origin}${window.location.pathname}#/entrar/${v.code}`;
+    const link = inviteUrl(v.code, v.publicUrl);
     try { await navigator.clipboard.writeText(link); game.toast('Link copiado.'); } catch { game.toast(link); }
   };
 
@@ -64,8 +90,8 @@ export default function Player({ game, timer }) {
       </Wait>
     );
   }
-  if (v.phase === 'question') return me.eligible ? <Question v={v} timer={timer} game={game} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
-  if (v.phase === 'countdown') return me.eligible ? <Countdown v={v} timer={timer} game={game} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
+  if (v.phase === 'question') return me.eligible ? <Question v={v} timer={timer} game={debugMode ? null : game} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
+  if (v.phase === 'countdown') return me.eligible ? <Countdown v={v} timer={timer} game={debugMode ? null : game} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
   if (v.phase === 'finished') {
     return (
       <main className="dh-stage final">
@@ -113,7 +139,7 @@ export default function Player({ game, timer }) {
         </div>
       </header>
       {game.tree?.level === v.level
-        ? <Explorer root={game.tree.root} onOpenFile={openFile} disabled={v.phase === 'paused'} selectedId={doc?.file.id} side={doc && <PreviewPane file={doc.file} path={doc.path} verdict={doc.verdict} onClose={() => setDoc(null)} />} />
+        ? <Explorer root={game.tree.root} onOpenFile={openFile} disabled={debugMode ? false : v.phase === 'paused'} selectedId={doc?.file.id || (debugMode ? debugScreen?.preview?.fileId : undefined)} onScreen={debugMode ? undefined : handleScreen} initialPathNames={debugMode ? debugScreen?.path : undefined} side={doc && !debugMode ? <PreviewPane file={doc.file} path={doc.path} verdict={doc.verdict} onClose={() => setDoc(null)} /> : debugMode && debugScreen?.preview && findFileNode(game.tree.root, debugScreen.preview.fileId) ? <PreviewPane file={findFileNode(game.tree.root, debugScreen.preview.fileId)} path={(debugScreen.preview.pathNames || []).map((n) => ({ n }))} verdict={debugScreen.preview.verdict} onClose={() => {}} /> : undefined} />
         : <p className="dh-muted center">Carregando o arquivo da empresa…</p>}
     </main>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronRight, FlaskConical, FolderOpen, HelpCircle, Monitor, QrCode, X } from 'lucide-react';
+import { Camera, ChevronRight, FlaskConical, FolderOpen, HelpCircle, Monitor, X } from 'lucide-react';
 import AvatarPicker from '../components/AvatarPicker.jsx';
 import { SandboxSetup } from './Sandbox.jsx';
 
@@ -37,11 +37,12 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
   const [creating, setCreating] = useState(false);
   const [sandbox, setSandbox] = useState(false);
   const [help, setHelp] = useState(false);
-  const [fixedRoom, setFixedRoom] = useState(() => {
-    try { return { enabled: false, pin: '', ...JSON.parse(localStorage.getItem('drive-hunt-ged.fixed-room') || '{}') }; }
-    catch { return { enabled: false, pin: '' }; }
-  });
-  const [fixedPinError, setFixedPinError] = useState('');
+  // PIN fixo escolhido pelo professor neste aparelho: toda partida criada aqui
+  // reusará o mesmo PIN (e o mesmo QR Code). O servidor pode impor outro via
+  // PIN_FIXO — nesse caso o PIN da sala criada é o do servidor.
+  const [pinFixoOn, setPinFixoOn] = useState(() => { try { return Boolean(localStorage.getItem('drive-hunt-ged.fixedPin')); } catch { return false; } });
+  const [pinFixo, setPinFixo] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.fixedPin') || ''; } catch { return ''; } });
+  const [createErr, setCreateErr] = useState('');
   const pinRef = useRef(null); const nickRef = useRef(null);
   const fromLink = Boolean(presetCode) && code === presetCode;
 
@@ -59,19 +60,15 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
     try { localStorage.setItem('drive-hunt-ged.nick', nick.trim()); } catch { /* ignore */ }
     await onJoin(code, nick.trim(), avatar || undefined); setBusy(false);
   };
-  useEffect(() => {
-    try { localStorage.setItem('drive-hunt-ged.fixed-room', JSON.stringify(fixedRoom)); } catch { /* ignore */ }
-  }, [fixedRoom]);
-
   const create = async () => {
-    if (fixedRoom.enabled && !/^\d{6}$/.test(fixedRoom.pin)) {
-      setFixedPinError('Digite um PIN com 6 números para fixar nesta turma.');
-      return;
+    if (pinFixoOn) {
+      if (!/^\d{6}$/.test(pinFixo)) { setCreateErr('Digite um PIN fixo de 6 dígitos para criar a sala.'); return; }
+      try { localStorage.setItem('drive-hunt-ged.fixedPin', pinFixo); } catch { /* ignore */ }
+    } else {
+      try { localStorage.removeItem('drive-hunt-ged.fixedPin'); } catch { /* ignore */ }
     }
-    setFixedPinError('');
-    setCreating(true);
-    try { await onCreate(fixedRoom.enabled ? fixedRoom.pin : null); }
-    finally { setCreating(false); }
+    setCreateErr('');
+    setCreating(true); await onCreate(pinFixoOn ? pinFixo : null); setCreating(false);
   };
 
   return (
@@ -110,21 +107,19 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
       </form>
 
       <div className="dh-or"><span>é professor?</span></div>
-      <section className="dh-fixed-room" aria-label="PIN fixo da turma">
-        <label className="dh-fixed-toggle">
-          <input type="checkbox" checked={fixedRoom.enabled} onChange={(e) => { setFixedPinError(''); setFixedRoom((s) => ({ ...s, enabled: e.target.checked })); }} />
-          <span><b><QrCode size={17} /> Usar PIN e QR Code fixos</b><small>Reutilize o mesmo acesso nas próximas partidas desta turma.</small></span>
-        </label>
-        {fixedRoom.enabled && <div className="dh-fixed-pin">
-          <label htmlFor="fixed-pin">PIN permanente da turma</label>
-          <input id="fixed-pin" className="dh-input pin" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={fixedRoom.pin} aria-invalid={Boolean(fixedPinError)} onChange={(e) => { setFixedPinError(''); setFixedRoom((s) => ({ ...s, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })); }} />
-          <small>O QR Code gerado na sala continuará funcionando com esse PIN, desde que o endereço do jogo não mude.</small>
-        </div>}
-        {fixedPinError && <p className="dh-error" role="alert">{fixedPinError}</p>}
+      <button type="button" className="dh-btn ghost full" onClick={create} disabled={!connected || creating}><Monitor size={18} aria-hidden="true" /> {creating ? 'Criando…' : 'Criar partida'}</button>
+      <section className="dh-pinfixed" aria-label="PIN fixo da sala">
+        <label className="dh-pinfixed-row"><input type="checkbox" checked={pinFixoOn} onChange={(e) => { setPinFixoOn(e.target.checked); setCreateErr(''); }} /> <span><b>Usar PIN fixo</b><small>Mesmo PIN (e mesmo QR Code) em toda partida criada neste aparelho</small></span></label>
+        {pinFixoOn && (
+          <div className="dh-pinfixed-field">
+            <input className="dh-input pin" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="123456" value={pinFixo} aria-label="PIN fixo de 6 dígitos" onChange={(e) => { setPinFixo(e.target.value.replace(/\D/g, '').slice(0, 6)); setCreateErr(''); }} />
+            {createErr && <p className="dh-error" role="alert">{createErr}</p>}
+            <p className="dh-hint left">Dica para a sala de aula: projete/imprima o QR Code uma vez só — ele não muda. Se o servidor tiver `PIN_FIXO` configurado, esse PIN vale sobre o deste campo.</p>
+          </div>
+        )}
       </section>
-      <button type="button" className="dh-btn ghost full dh-create-btn" onClick={create} disabled={!connected || creating || (fixedRoom.enabled && fixedRoom.pin.length !== 6)}><Monitor size={18} aria-hidden="true" /> {creating ? 'Criando…' : fixedRoom.enabled ? 'Criar sala com PIN fixo' : 'Criar partida'}</button>
-      <button type="button" className="dh-btn ghost full dh-sandbox-btn" onClick={() => setSandbox(true)} disabled={!connected}><FlaskConical size={18} aria-hidden="true" /> Modo teste com bots</button>
-      <button type="button" className="dh-btn ghost full dh-help-btn" onClick={() => setHelp(true)}><HelpCircle size={18} aria-hidden="true" /> Como jogar</button>
+      <button type="button" className="dh-btn ghost full" onClick={() => setSandbox(true)} disabled={!connected}><FlaskConical size={18} aria-hidden="true" /> Modo teste com bots</button>
+      <button type="button" className="dh-btn ghost full" onClick={() => setHelp(true)}><HelpCircle size={18} aria-hidden="true" /> Como jogar</button>
       {help && <HowToPlay onClose={() => setHelp(false)} />}
       {sandbox && <SandboxSetup connected={connected} onCreate={onCreateSandbox} onClose={() => setSandbox(false)} />}
       {picking && <AvatarPicker onClose={() => setPicking(false)} onPick={(url) => { setAvatar(url); try { localStorage.setItem('drive-hunt-ged.avatar', url); } catch { /* ignore */ } setPicking(false); }} />}

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { Server } from 'socket.io';
-import { GameEngine } from './engine.js';
+import { GameEngine, normalizeFixedPin, normalizePublicUrl } from './engine.js';
 import { BotRunner } from './bots.js';
 import { simulateGame } from './simulate.js';
 import { FileStore, NullStore } from './store.js';
@@ -15,6 +15,8 @@ import { parsePoints } from './parsePoints.js';
 import { ERROR_PENALTY } from '../shared/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// .env local opcional (sem dependência): carrega variáveis se existir.
+try { process.loadEnvFile?.(path.resolve(__dirname, '../.env')); } catch { /* sem .env: variáveis do ambiente bastam */ }
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
 const DATA_DIR = process.env.DATA_DIR || path.resolve(__dirname, '../data');
@@ -39,11 +41,24 @@ const io = new Server(httpServer, {
 });
 
 const penalty = Number(process.env.PENALIDADE_POR_ERRO);
-const engine = new GameEngine({ points: parsePoints(process.env.PONTOS_POR_COLOCACAO), errorPenalty: Number.isFinite(penalty) && penalty >= 0 && process.env.PENALIDADE_POR_ERRO ? penalty : ERROR_PENALTY });
+// PIN fixo da sala (aula): PIN_FIXO=123456 -> toda partida nova usa esse PIN e
+// o QR Code (PIN + PUBLIC_URL) fica idêntico. Sem a variável, PIN aleatório.
+const fixedPinRaw = process.env.PIN_FIXO || process.env.SALA_PIN_FIXO || process.env.FIXED_ROOM_PIN || '';
+const fixedPin = normalizeFixedPin(fixedPinRaw);
+if (fixedPinRaw && !fixedPin) console.warn('PIN_FIXO inválido (precisa ter 6 dígitos); ignorando e usando PIN aleatório.');
+// URL pública p/ o QR Code: quando o professor abre o jogo por localhost/IP,
+// os celulares precisam do endereço que eles alcançam (ex.: https://seu-jogo.onrender.com).
+const publicUrlRaw = process.env.PUBLIC_URL || process.env.URL_PUBLICA || '';
+const publicUrl = normalizePublicUrl(publicUrlRaw);
+if (publicUrlRaw && !publicUrl) console.warn('PUBLIC_URL inválida (use http(s)://dominio); o QR usará a origem da página.');
+// Depuração (spectate): ver a tela de cada jogador. Só p/ teste local —
+// desligada por padrão; na versão final publicada deixe desligada.
+const debugSpectate = process.env.DEBUG_SPECTATE === '1' || process.env.DEBUG_SPECTATE === 'true';
+const engine = new GameEngine({ points: parsePoints(process.env.PONTOS_POR_COLOCACAO), errorPenalty: Number.isFinite(penalty) && penalty >= 0 && process.env.PENALIDADE_POR_ERRO ? penalty : ERROR_PENALTY, fixedPin, publicUrl, debugSpectate });
 const store = process.env.PERSISTENCE === 'off' ? new NullStore() : new FileStore(DATA_DIR);
 engine.restore(store.load());
 const botRunner = new BotRunner(engine);
-registerSockets(io, engine, { store, trustProxy, bots: botRunner });
+registerSockets(io, engine, { store, trustProxy, bots: botRunner, debugSpectate });
 
 setInterval(() => { engine.tick(); botRunner.tick(); }, 250).unref();
 // Salva periodicamente enquanto houver rodada em andamento (o horário salvo limita o tempo "perdido" numa queda).
@@ -91,7 +106,7 @@ const distPath = path.resolve(__dirname, '../dist');
 const indexHtml = path.join(distPath, 'index.html');
 app.get('/health', (_req, res) => {
   const buildReady = !isProd || existsSync(indexHtml);
-  res.status(buildReady ? 200 : 503).json({ ok: buildReady, service: 'drive-hunt-ged', buildReady, rooms: engine.rooms.size, persistence: store.ok === false ? 'indisponível' : store instanceof NullStore ? 'desligada' : 'arquivo' });
+  res.status(buildReady ? 200 : 503).json({ ok: buildReady, service: 'drive-hunt-ged', buildReady, rooms: engine.rooms.size, fixedPin: Boolean(engine.fixedPin), debugSpectate: Boolean(engine.debugSpectate), persistence: store.ok === false ? 'indisponível' : store instanceof NullStore ? 'desligada' : 'arquivo' });
 });
 
 if (isProd) {

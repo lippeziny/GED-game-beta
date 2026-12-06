@@ -27,20 +27,6 @@ test('1-3. sessão com PIN de 6 dígitos únicos e credencial de apresentador', 
   assert.equal(pins.size, 50);
 });
 
-test('PIN fixo pode ser reservado, não colide com sala ativa e é reutilizado após encerramento', () => {
-  const eng = new GameEngine();
-  assert.equal(eng.createRoom({ fixedPin: '12345' }).code, 'pin_invalid');
-  const first = eng.createRoom({ fixedPin: '123456' });
-  assert.equal(first.ok, true);
-  assert.equal(first.room.code, '123456');
-  assert.equal(eng.createRoom({ fixedPin: '123456' }).code, 'pin_in_use');
-  assert.equal(eng.host(first.room.code, first.hostToken, 'close').ok, true);
-  const second = eng.createRoom({ fixedPin: '123456' });
-  assert.equal(second.ok, true);
-  assert.equal(second.room.code, '123456');
-  assert.notEqual(second.hostToken, first.hostToken);
-});
-
 test('5-6. entrada de vários jogadores; apelidos validados e duplicados recusados', () => {
   const s = setup();
   for (let i = 0; i < 30; i += 1) s.join(`Aluno ${i}`);
@@ -370,4 +356,47 @@ test('encerrar a sala: professor fecha, ninguém mais entra nem restaura a sess�
   assert.equal(s.eng.resumePlayer(s.room.code, a.player.id, a.token).code, 'not_found');
   assert.equal(s.eng.resumeHost(s.room.code, s.hostToken).code, 'not_found');
   assert.equal(s.eng.host(s.room.code, s.hostToken, 'close').code, 'not_found');
+});
+
+test('PIN fixo do ambiente: toda sala nova usa o mesmo PIN (QR estável)', () => {
+  const eng = new GameEngine({ fixedPin: '123456' });
+  const r1 = eng.createRoom();
+  assert.ok(r1.ok, r1.error);
+  assert.equal(r1.room.code, '123456');
+  assert.equal(r1.room.pinFixed, true);
+  assert.equal(eng.hostView(r1.room).pinFixed, true);
+  // Segunda sala com o mesmo PIN enquanto a primeira está ativa: recusada.
+  assert.equal(eng.createRoom().code, 'pin_in_use');
+  // Depois de encerrar, uma nova partida pode reusar o mesmo PIN.
+  assert.ok(eng.host('123456', r1.hostToken, 'close').ok);
+  const r2 = eng.createRoom();
+  assert.ok(r2.ok, r2.error);
+  assert.equal(r2.room.code, '123456');
+});
+
+test('PIN fixo pedido pelo professor e precedência do PIN do ambiente', () => {
+  const eng = new GameEngine();
+  const r = eng.createRoom({ pin: '654321' });
+  assert.ok(r.ok, r.error); assert.equal(r.room.code, '654321'); assert.equal(r.room.pinFixed, true);
+  assert.equal(new GameEngine().createRoom({ pin: '123' }).code, 'pin');
+  assert.equal(new GameEngine().createRoom({ pin: 'abcdef' }).code, 'pin');
+  // Ambiente (PIN_FIXO) manda sobre o pedido da tela; sandbox ignora ambos.
+  const engFixed = new GameEngine({ fixedPin: '111111' });
+  assert.equal(engFixed.createRoom({ pin: '222222' }).room.code, '111111');
+  const engFixed2 = new GameEngine({ fixedPin: '111111' });
+  const sb = engFixed2.createRoom({ sandbox: true });
+  assert.ok(sb.ok); assert.notEqual(sb.room.code, '111111'); assert.equal(sb.room.pinFixed, false);
+});
+
+test('URL pública normalizada vai para a visão (QR Code fixo)', () => {
+  const eng = new GameEngine({ publicUrl: 'https://jogo.exemplo.com/' });
+  const { room } = eng.createRoom();
+  assert.equal(room.pinFixed, false);
+  assert.equal(eng.hostView(room).publicUrl, 'https://jogo.exemplo.com');
+  const p = eng.joinRoom(room.code, 'Ana');
+  assert.equal(eng.playerView(room, p.player).publicUrl, 'https://jogo.exemplo.com');
+  assert.equal(eng.playerView(room, p.player).debugSpectate, false);
+  const engDebug = new GameEngine({ debugSpectate: true });
+  const rd = engDebug.createRoom();
+  assert.equal(engDebug.hostView(rd.room).debugSpectate, true);
 });

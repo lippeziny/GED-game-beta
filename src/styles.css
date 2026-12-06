@@ -427,114 +427,89 @@ body{transition:background-color .25s ease}
 .dh-botlist li.lost{opacity:.65}
 .dh-botlist li.empty{display:block;text-align:center;color:var(--mut)}
 
+/* ===== PIN fixo (tela inicial do professor) ===== */
+.dh-pinfixed{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:grid;gap:12px}
+.dh-pinfixed-row{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.dh-pinfixed-row input{width:22px;height:22px;accent-color:var(--pri);margin-top:2px;flex:none}
+.dh-pinfixed-row span{display:grid;gap:1px}
+.dh-pinfixed-row small{color:var(--mut);font-size:.8rem}
+.dh-pinfixed-field{display:grid;gap:8px}
 
-/* ===== Sala de aula: PIN/QR fixos e visual de apresentação ===== */
-.dh-fixed-room{display:grid;gap:10px;padding:14px 15px;border:1px solid var(--line);border-radius:16px;background:var(--surf)}
-.dh-fixed-toggle{display:flex;align-items:flex-start;gap:11px;cursor:pointer}
-.dh-fixed-toggle>input{width:19px;height:19px;flex:none;margin:2px 0 0;accent-color:var(--pri)}
-.dh-fixed-toggle>span{display:grid;gap:3px}
-.dh-fixed-toggle b{display:flex;align-items:center;gap:7px;font-size:.9rem}
-.dh-fixed-toggle b svg{color:var(--pri)}
-.dh-fixed-toggle small,.dh-fixed-pin small{color:var(--mut);font-size:.77rem;line-height:1.4}
-.dh-fixed-pin{display:grid;gap:6px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
-.dh-fixed-pin>label{font-size:.82rem;font-weight:800}
-.dh-fixed-pin .dh-input{max-width:240px;min-height:48px}
-.dh-entry .dh-create-btn{font-weight:850}
+/* ===== QR Code baixável (cartaz fixo da sala) ===== */
+.dh-qrbox.proj-qr{display:grid;justify-items:center;gap:8px}
+.dh-qrbox.proj-qr svg{max-width:100%;height:auto}
+.dh-qr-dl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--soft);color:var(--pri);border-radius:999px;padding:6px 12px;font-weight:700;font-size:.8rem}
+.dh-qrfull-bar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;max-width:1300px;width:100%;margin:0 auto}
+.dh-qrfull.proj .dh-qrfull-body{max-width:1300px;width:100%}
 
-@media(min-width:900px){
-  .dh-entry{width:min(1240px,100%);max-width:1240px;grid-template-columns:minmax(0,1fr) minmax(390px,510px);grid-template-areas:"brand form" "brand or" "brand fixed" "brand create" "brand sandbox" "brand help";column-gap:clamp(42px,7vw,104px);row-gap:12px;padding:42px 32px;align-items:center}
-  .dh-entry-brand{grid-area:brand;text-align:left;justify-items:start;align-content:center;gap:14px;max-width:560px}
-  .dh-entry-brand .dh-hero-ico{width:78px;height:78px;border-radius:23px}
-  .dh-entry-brand h1{font-size:clamp(2.8rem,5vw,4.8rem);letter-spacing:-.055em;max-width:600px}
-  .dh-entry-brand p{font-size:1.15rem;line-height:1.55;max-width:440px}
-  .dh-entry-card{grid-area:form;width:100%;padding:24px;gap:17px}
-  .dh-entry>.dh-or{grid-area:or;margin-top:0}
-  .dh-entry>.dh-fixed-room{grid-area:fixed}
-  .dh-entry>.dh-create-btn{grid-area:create}
-  .dh-entry>.dh-sandbox-btn{grid-area:sandbox}
-  .dh-entry>.dh-help-btn{grid-area:help}
+/* ===== Projetor / desktop do professor (telas grandes, leitura à distância) ===== */
+.dh-lobby-title{font-size:clamp(2rem,4.5vw,3.4rem);margin:0;line-height:1.05}
+.dh-lobby-host{margin:0;font-size:1.15rem;opacity:.9}
+.dh-lobby-host em{font-style:normal;font-weight:800}
+.dh-pin-label{font-size:.78rem;font-weight:900;letter-spacing:.14em;text-transform:uppercase;opacity:.85}
+.dh-pin-fixed-note{display:inline-flex;align-items:center;gap:6px;margin:0;background:#ffffff22;border:1px solid #ffffff45;color:#fff;border-radius:999px;padding:6px 14px;font-size:.82rem;font-weight:700}
+.dh-lobby-players{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.dh-lobby-players li{display:flex;align-items:center;gap:7px;background:var(--tile,var(--tint));color:#fff;border-radius:14px;padding:8px 10px;font-weight:700;min-height:46px;animation:pop .35s ease-out both}
+.dh-lobby-players li strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-lobby-players li.off{opacity:.5}
+.dh-lobby-players li.empty{background:none;color:var(--mut);animation:none}
+.dh-lobby-players li .dot{background:#ffffff88}
+.dh-lobby-players li .dot.on{background:#5cff9d}
+.dh-lobby-players button{border:0;background:#00000030;color:#fff;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}
+.dh-proj-objective{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 18px;font-size:1.05rem}
+.dh-proj-objective span{color:var(--mut);font-size:.9rem}
+.dh-progress.proj-bar{height:38px}
+.dh-progress.proj-bar span{line-height:38px;font-size:1rem}
+.dh-live-tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.dh-tile{display:grid;grid-template-columns:40px 1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;border-radius:16px;border:2px solid var(--line);background:var(--soft);border-left:8px solid var(--tile,var(--pri))}
+.dh-tile .dh-av{grid-row:1/3}
+.dh-tile strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-tile em{grid-column:2;font-style:normal;font-size:.78rem;color:var(--mut)}
+.dh-tile span{grid-column:2;font-size:.82rem;color:var(--mut);font-variant-numeric:tabular-nums}
+.dh-tile b{grid-row:1/3;grid-column:3;font-size:1.05rem}
+.dh-tile.searching{animation:dhtilepulse 1.6s ease-in-out infinite}
+.dh-tile.found{background:var(--okbg);border-color:var(--ok)}
+.dh-tile.off{opacity:.55;animation:none}
+@keyframes dhtilepulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--tile,var(--pri)) 45%,transparent)}}
+@media(min-width:1024px){
+  .dh-stage.lobby.proj .dh-lobby-grid{max-width:1520px;grid-template-columns:minmax(430px,570px) 1fr;gap:36px;padding:20px 28px;width:100%}
+  .dh-stage.lobby.proj .dh-join{position:sticky;top:86px}
+  .dh-stage.lobby.proj .proj-pin{font-size:clamp(3.6rem,7vw,6.2rem);padding:10px 36px}
+  .dh-stage.lobby.proj .dh-lobby-players li{font-size:1.05rem;min-height:54px}
+  .dh-stage.host.proj{max-width:1560px;padding:24px 32px 56px}
+  .dh-stage.host.proj .dh-clock{font-size:3.2rem;padding:12px 26px}
+  .dh-stage.host.proj .dh-two.proj{grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr)}
+  .dh-stage.host.proj .dh-leaderboard{font-size:1rem}
+  .dh-stage.host.proj .dh-rank li{font-size:1rem;padding:12px}
+  .dh-stage.question .dh-tdesc{font-size:clamp(1.7rem,3.2vw,2.7rem)}
+  .dh-stage.question .dh-question-clock{font-size:2.6rem}
+  .dh-stage.final.proj .dh-podium{max-width:1120px}
+  .dh-stage.final.proj .dh-pf.p1 .dh-frame{max-width:300px}
+  .dh-stage.final.proj .dh-pf.p2 .dh-frame{max-width:240px}
+  .dh-stage.final.proj .dh-pf.p3 .dh-frame{max-width:210px}
+  .dh-stage.final.proj .dh-final-title{font-size:clamp(2.4rem,5vw,4rem)}
 }
+@media(prefers-reduced-motion:reduce){.dh-tile.searching,.dh-lobby-players li{animation:none!important}}
 
-.dh-stage.classroom-lobby{max-width:none;min-height:calc(100vh - 62px);padding:clamp(20px,3vw,46px) clamp(16px,3.5vw,56px);align-content:start}
-.dh-classroom-layout{width:min(1580px,100%);margin:0 auto;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(390px,.92fr);gap:clamp(16px,2.3vw,30px);align-items:start}
-.dh-invite-card{min-width:0;padding:clamp(22px,3vw,42px);border:1px solid #ffffff38;border-radius:30px;background:#ffffff12;box-shadow:0 22px 70px #100a3a38;display:grid;gap:clamp(18px,2vw,28px);align-content:start;text-align:left;justify-items:stretch}
-.dh-lobby-intro{display:grid;gap:10px;text-align:left}
-.dh-lobby-intro .dh-tag{width:max-content;display:inline-flex;align-items:center;gap:9px;padding:7px 13px;background:#ffffff20;font-size:.76rem;letter-spacing:.025em}
-.dh-live-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 5px #4ade8028}
-.dh-lobby-intro h1{font-size:clamp(2rem,3.6vw,3.55rem);letter-spacing:-.045em;line-height:1.04;margin:4px 0 0;font-weight:900}
-.dh-lobby-intro p{margin:0;max-width:620px;color:#ffffffc9;font-size:clamp(.95rem,1.25vw,1.1rem)}
-.dh-invite-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(18px,3vw,40px);align-items:center}
-.dh-pin-block{display:grid;gap:14px;align-content:center;min-width:0}
-.dh-pin-label{font-size:.78rem;font-weight:900;letter-spacing:.18em;color:#ffffffc9}
-.dh-invite-card .dh-bigpin{width:max-content;max-width:100%;font-size:clamp(3.4rem,7vw,6.6rem);font-weight:950;letter-spacing:.16em;padding:8px 18px 8px 28px;border-radius:22px;line-height:1.12;box-shadow:0 15px 40px #17104a30}
-.dh-invite-actions{justify-content:flex-start;gap:8px}
-.dh-invite-card .dh-btn.ghost{background:#ffffff18;border-color:#ffffff42;color:#fff;min-height:44px}
-.dh-invite-card .dh-btn.ghost:hover{background:#ffffff2b}
-.dh-link{display:block;max-width:100%;overflow-wrap:anywhere;color:#ffffffad;font-size:.76rem}
-.dh-qr-block{display:grid;gap:10px;justify-items:center}
-.dh-invite-qr{padding:14px;border-radius:22px;box-shadow:0 16px 44px #160f4c48}
-.dh-invite-qr svg{display:block;width:min(100%,280px);height:auto}
-.dh-qr-block>span{display:flex;align-items:center;gap:7px;font-size:.78rem;font-weight:750;color:#ffffffd9;text-align:center}
-.dh-invite-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:4px}
-.dh-invite-foot .dh-btn.primary{background:#fff;color:#30227b;border-color:#fff;box-shadow:0 9px 24px #17104a36}
-.dh-lobby-aside{min-width:0;display:grid;gap:16px}
-.dh-roster-panel{padding:clamp(17px,2vw,25px);border:0;border-radius:24px;box-shadow:0 16px 48px #17104a20;gap:12px}
-.dh-roster-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.dh-roster-head>div{display:grid;gap:3px}
-.dh-roster-kicker{font-size:.68rem;font-weight:900;letter-spacing:.13em;color:var(--pri)}
-.dh-roster-head h2{font-size:1.2rem;display:flex;align-items:center;gap:8px}
-.dh-roster-count{display:grid;place-items:center;min-width:52px;height:52px;padding:0 11px;border-radius:16px;background:var(--tint);color:var(--pri);font-size:1.55rem;font-weight:950;font-variant-numeric:tabular-nums}
-.dh-roster-sub{margin:-4px 0 2px;color:var(--mut);font-size:.82rem}
-.dh-roster-panel .dh-chips{gap:8px}
-.dh-roster-panel .dh-chips li{min-height:43px;padding:7px 10px;font-size:.86rem;border:1px solid var(--line);background:var(--surf)}
-.dh-roster-panel .dh-chips li.empty{min-height:60px;justify-content:center;border-style:dashed;background:var(--soft);color:var(--mut)}
-.dh-control-panel{padding:clamp(16px,1.8vw,22px);border-radius:24px;gap:13px;box-shadow:0 16px 48px #17104a18}
-.dh-control-panel .dh-settings{padding:0;border:0;background:transparent;gap:9px}
-.dh-control-panel .dh-settings-head{padding-bottom:6px;border-bottom:1px solid var(--line)}
-.dh-control-panel .dh-settings-head>span{font-size:.68rem}
-.dh-control-panel .dh-setting{font-size:.82rem;grid-template-columns:minmax(0,1fr) minmax(120px,150px)}
-.dh-control-panel .dh-setting-control input,.dh-control-panel .dh-setting select{min-height:39px;font-size:.83rem}
-.dh-control-panel .dh-settings-help{font-size:.74rem}
-.dh-control-panel .dh-switches{gap:7px}
-.dh-control-panel .dh-toggle{min-height:40px;padding:8px 10px;font-size:.82rem}
-.dh-start-class{width:100%;justify-content:center}
-.dh-control-panel>.dh-btn.danger{justify-self:start;min-height:40px}
-.dh-control-panel>.dh-muted{font-size:.74rem}
-.dh-stage.classroom-lobby.presenting .dh-classroom-layout{grid-template-columns:minmax(0,1fr);width:min(1220px,100%)}
-.dh-stage.classroom-lobby.presenting .dh-lobby-aside{display:none}
-.dh-stage.classroom-lobby.presenting .dh-invite-card{padding:clamp(24px,4vw,54px)}
-.dh-stage.classroom-lobby.presenting .dh-invite-main{grid-template-columns:minmax(0,1fr) auto}
-.dh-stage.classroom-lobby.presenting .dh-invite-card .dh-bigpin{font-size:clamp(4.8rem,10vw,8.8rem)}
-.dh-stage.classroom-lobby.presenting .dh-invite-qr svg{width:min(36vw,360px)}
-.dh-stage.host{max-width:1500px;padding-left:clamp(16px,3vw,44px);padding-right:clamp(16px,3vw,44px)}
-
-@media(max-width:1099px){
-  .dh-classroom-layout{grid-template-columns:minmax(0,1fr);max-width:900px}
-  .dh-lobby-aside{grid-template-columns:minmax(0,1fr)}
-  .dh-invite-main{grid-template-columns:minmax(0,1fr) auto}
-}
-@media(max-width:680px){
-  .dh-stage.classroom-lobby{padding:14px 12px 30px}
-  .dh-invite-card{padding:20px 16px;border-radius:22px}
-  .dh-lobby-intro h1{font-size:2rem}
-  .dh-invite-main{grid-template-columns:minmax(0,1fr);justify-items:center}
-  .dh-pin-block{justify-items:center;text-align:center}
-  .dh-invite-card .dh-bigpin{font-size:clamp(2.9rem,13vw,4rem);letter-spacing:.12em;padding:8px 13px 8px 20px}
-  .dh-invite-actions{justify-content:center}
-  .dh-invite-actions .dh-btn{font-size:.78rem;padding:0 10px}
-  .dh-qr-block{grid-row:1}
-  .dh-invite-qr svg{width:210px}
-  .dh-invite-foot{justify-content:center}
-  .dh-invite-foot .dh-btn{flex:1}
-  .dh-control-panel .dh-setting{grid-template-columns:minmax(0,1fr) minmax(112px,130px)}
-  .dh-stage.classroom-lobby.presenting .dh-invite-main{grid-template-columns:minmax(0,1fr)}
-  .dh-stage.classroom-lobby.presenting .dh-invite-card .dh-bigpin{font-size:3.8rem}
-  .dh-stage.classroom-lobby.presenting .dh-invite-qr svg{width:220px}
-}
-@media(max-height:820px) and (min-width:1100px){
-  .dh-stage.classroom-lobby{padding-top:18px;padding-bottom:22px}
-  .dh-invite-card{gap:16px;padding:24px 30px}
-  .dh-invite-qr svg{width:220px}
-  .dh-invite-card .dh-bigpin{font-size:clamp(3.2rem,5.2vw,5.2rem)}
-  .dh-control-panel{gap:9px}
-}
+/* ===== Depuração (spectate): ver a tela do jogador ===== */
+.dh-dbg{position:sticky;bottom:12px;z-index:35;margin:12px auto 0;width:min(1200px,100%);background:var(--card);border:2px dashed #d89e00;border-radius:18px;box-shadow:0 14px 40px var(--shadow);color:var(--ink)}
+.dh-dbg-badge{background:#d89e00;color:#2a1d00;border-radius:999px;padding:2px 9px;font-size:.68rem;font-weight:900;letter-spacing:.05em}
+.dh-dbg-body{border-top:1px solid var(--line);padding:14px 16px 16px;display:grid;gap:12px}
+.dh-dbg-grid{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px;align-items:start}
+@media(max-width:860px){.dh-dbg-grid{grid-template-columns:1fr}}
+.dh-dbg-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:520px;overflow:auto}
+.dh-dbg-list button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:12px;padding:8px 10px;min-height:46px}
+.dh-dbg-list button.on{border-color:#d89e00;box-shadow:inset 0 0 0 1px #d89e00}
+.dh-dbg-list button strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-dbg-list button small{color:var(--mut);font-size:.72rem;text-align:right;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-dbg-list li.empty{padding:14px;text-align:center;color:var(--mut)}
+.dh-phoneframe{border:3px solid var(--ink);border-radius:28px;background:var(--surf);overflow:hidden;max-width:420px;width:100%;margin:0 auto;box-shadow:0 14px 40px var(--shadow)}
+.dh-phone-notch{background:var(--deep);color:#fff;font-size:.68rem;font-weight:900;letter-spacing:.08em;text-align:center;padding:7px;display:flex;align-items:center;justify-content:center;gap:6px}
+.dh-phone-body{padding:12px;display:grid;gap:10px;max-height:640px;overflow:auto}
+.dh-phone-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.dh-phone-head span{color:var(--mut)}
+.dh-phone-where{margin:0;font-size:.78rem;color:var(--mut);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.dh-count.small{font-size:4.5rem}
+.dh-debug-minis{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.dh-debug-minis li{display:flex;justify-content:space-between;padding:6px 10px;border-radius:10px;background:var(--soft)}
+.dh-debug-minis li.me{background:var(--tint);font-weight:800}

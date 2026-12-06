@@ -1,25 +1,58 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, ChevronRight, Clock, Copy, Download, Lock, LockOpen, LogOut, Maximize2, Monitor, Pause, Play, Plus, Power, QrCode, Square, Trophy, UserX, Users, X } from 'lucide-react';
+import { Bug, Check, ChevronRight, Clock, Copy, Download, Eye, Lock, LockOpen, LogOut, Maximize, Monitor, Pause, Pin, Play, Plus, Power, Square, Trophy, UserX, Users, X } from 'lucide-react';
 import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
-import { fmtClock, fmtSeconds } from '../lib/format.js';
+import { fmtClock, fmtSeconds, inviteUrl } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 import TargetCard from '../components/TargetCard.jsx';
+import Explorer from '../components/Explorer.jsx';
+import PreviewPane from '../components/DocViewer.jsx';
 import { SandboxDock } from './Sandbox.jsx';
 import { buildResultsCsv } from '../../shared/csv.js';
 
 const STATUS = { searching: 'Procurando', found: 'Encontrou', waiting: 'Próxima rodada', lobby: 'No lobby' };
+// Paleta animada dos ladrilhos de jogadores (clima de lobby de quiz no telão).
+const TILE_COLORS = ['#e21b3c', '#268bd2', '#d89e00', '#7b2ff7', '#0fa47a', '#ff6b35', '#1363c9', '#c2188b'];
 
-function inviteUrl(code) { return `${window.location.origin}${window.location.pathname}#/entrar/${code}`; }
+function downloadQr(svg, code) {
+  if (!svg) return;
+  const xml = new XMLSerializer().serializeToString(svg);
+  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `drive-hunt-ged-sala-${code}-qr.svg`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
-function QrFull({ code, count, onClose }) {
-  useEffect(() => { const esc = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
+// QR Code da sala: com PIN fixo + URL pública o desenho nunca muda — dá para
+// baixar o SVG e imprimir/projetar um único cartaz para a turma inteira.
+function QrBox({ code, url, size = 260 }) {
+  const ref = useRef(null);
   return (
-    <div className="dh-qrfull" role="dialog" aria-modal="true" aria-label="QR Code para entrar">
-      <button type="button" className="dh-btn ghost" onClick={onClose}><X size={18} /> Fechar</button>
+    <div className="dh-qrbox proj-qr" ref={ref}>
+      <QRCodeSVG value={url} size={size} level="M" marginSize={2} />
+      <button type="button" className="dh-qr-dl" onClick={() => downloadQr(ref.current?.querySelector('svg'), code)}><Download size={14} /> Baixar QR Code</button>
+    </div>
+  );
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { /* navegador pode recusar fora de gesto do usuário */ }
+}
+
+function QrFull({ code, count, onClose, publicUrl }) {
+  useEffect(() => { const esc = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
+  const url = inviteUrl(code, publicUrl);
+  return (
+    <div className="dh-qrfull proj" role="dialog" aria-modal="true" aria-label="QR Code para entrar">
+      <div className="dh-qrfull-bar">
+        <button type="button" className="dh-btn ghost" onClick={toggleFullscreen}><Maximize size={18} /> Tela cheia (projetor)</button>
+        <button type="button" className="dh-btn ghost" onClick={onClose}><X size={18} /> Fechar</button>
+      </div>
       <div className="dh-qrfull-body">
-        <div><h1>Entre pelo celular</h1><p>Aponte a câmera para o QR Code ou acesse o endereço e digite o PIN.</p><div className="dh-bigpin">{code}</div><p>{count} participante{count === 1 ? '' : 's'}</p></div>
-        <div className="dh-qrbox"><QRCodeSVG value={inviteUrl(code)} size={420} level="M" marginSize={2} /></div>
+        <div><span className="dh-tag">Drive Hunt GED · ao vivo</span><h1>Entre pelo celular</h1><p>Aponte a câmera para o QR Code ou acesse o endereço e digite o PIN.</p><div className="dh-bigpin proj-pin">{code}</div><p className="proj-count">{count} participante{count === 1 ? '' : 's'} já entrou{count === 1 ? '' : 'ram'} — a partida começa quando a turma estiver pronta.</p></div>
+        <QrBox code={code} url={url} size={520} />
       </div>
     </div>
   );
@@ -27,44 +60,11 @@ function QrFull({ code, count, onClose }) {
 
 function HostLobby({ v, game }) {
   const [qr, setQr] = useState(false);
-  const [presenting, setPresenting] = useState(false);
   const [settings, setSettings] = useState(v.settings);
   useEffect(() => { setSettings(v.settings); }, [v.settings.totalRounds, v.settings.questionSeconds, v.settings.searchSeconds]);
-  useEffect(() => {
-    const sync = () => setPresenting(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
-  }, []);
-  const link = inviteUrl(v.code);
+  const link = inviteUrl(v.code, v.publicUrl);
   const copy = async () => { try { await navigator.clipboard.writeText(link); game.toast('Link copiado.'); } catch { game.toast(link); } };
   const copyPin = async () => { try { await navigator.clipboard.writeText(v.code); game.toast('PIN copiado.'); } catch { game.toast(`PIN da sala: ${v.code}`); } };
-  const downloadQr = () => {
-    const source = document.querySelector('.dh-invite-qr svg');
-    if (!source) return game.toast('Não foi possível preparar o QR Code.');
-    const clone = source.cloneNode(true);
-    const vb = clone.getAttribute('viewBox') || '0 0 280 280';
-    const [, , width, height] = vb.split(/\s+/).map(Number);
-    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    bg.setAttribute('width', String(width || 280)); bg.setAttribute('height', String(height || 280)); bg.setAttribute('fill', '#fff');
-    clone.insertBefore(bg, clone.firstChild);
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `drive-hunt-ged-qr-${v.code}.svg`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    game.toast('QR Code salvo em SVG.');
-  };
-  const togglePresentation = () => {
-    if (document.fullscreenElement) {
-      const exit = document.exitFullscreen?.();
-      exit?.catch?.(() => {});
-      setPresenting(false);
-      return;
-    }
-    setPresenting(true);
-    const request = document.documentElement.requestFullscreen?.();
-    request?.catch?.(() => { game.toast('O navegador não permitiu abrir a tela cheia.'); setPresenting(false); });
-  };
   const applySettings = async () => {
     const r = await game.hostAction('settings', settings);
     if (r.ok) game.toast('Configurações aplicadas à sala.');
@@ -75,68 +75,46 @@ function HostLobby({ v, game }) {
     game.hostAction('start');
   };
   return (
-    <main className={`dh-stage lobby classroom-lobby ${presenting ? 'presenting' : ''}`}>
-      {qr && <QrFull code={v.code} count={v.count.total} onClose={() => setQr(false)} />}
-      <div className="dh-classroom-layout">
-        <section className="dh-join dh-invite-card">
-          <header className="dh-lobby-intro">
-            <span className="dh-tag"><i className="dh-live-dot" /> Sala aberta · aguardando a turma</span>
-            <h1>Preparem-se para jogar!</h1>
-            <p>Entre pelo celular: escaneie o QR Code ou digite o PIN abaixo.</p>
-          </header>
-          <div className="dh-invite-main">
-            <div className="dh-pin-block">
-              <span className="dh-pin-label">PIN DA SALA</span>
-              <div className="dh-bigpin" aria-label={`PIN ${v.code}`}>{v.code}</div>
-              <div className="dh-row dh-invite-actions">
-                <button type="button" className="dh-btn ghost" onClick={copy}><Copy size={16} /> Copiar link</button>
-                <button type="button" className="dh-btn ghost" onClick={copyPin}><Copy size={16} /> Copiar PIN</button>
-                <button type="button" className="dh-btn ghost" onClick={downloadQr}><Download size={16} /> Baixar QR</button>
-              </div>
-              <code className="dh-link">{link}</code>
-            </div>
-            <div className="dh-qr-block">
-              <div className="dh-qrbox dh-invite-qr"><QRCodeSVG value={link} size={280} level="H" marginSize={2} /></div>
-              <span><QrCode size={15} /> Aponte a câmera para entrar</span>
-            </div>
+    <main className="dh-stage lobby proj">
+      {qr && <QrFull code={v.code} count={v.count.total} publicUrl={v.publicUrl} onClose={() => setQr(false)} />}
+      <div className="dh-lobby-grid">
+        <section className="dh-join">
+          <span className="dh-tag">Ainda não começou · ao vivo</span>
+          <h1 className="dh-lobby-title">Entre pelo PIN</h1>
+          <p className="dh-lobby-host">em <em>{window.location.host}</em></p>
+          <span className="dh-pin-label">PIN da sala{v.pinFixed ? ' · fixo' : ''}</span>
+          <div className="dh-bigpin proj-pin" aria-label={`PIN ${v.code}`}>{v.code}</div>
+          <QrBox code={v.code} url={link} size={280} />
+          {v.pinFixed && <p className="dh-pin-fixed-note"><Pin size={14} /> PIN e QR Code fixos: este cartaz vale para todas as partidas.</p>}
+          <div className="dh-row">
+            <button type="button" className="dh-btn ghost" onClick={copy}><Copy size={16} /> Copiar link</button>
+            <button type="button" className="dh-btn ghost" onClick={copyPin}><Copy size={16} /> Copiar PIN</button>
+            <button type="button" className="dh-btn ghost" onClick={() => setQr(true)}><Monitor size={16} /> QR em tela cheia</button>
+            <button type="button" className="dh-btn ghost" onClick={toggleFullscreen}><Maximize size={16} /> Projetor (tela cheia)</button>
           </div>
-          <div className="dh-invite-foot">
-            <button type="button" className="dh-btn primary" onClick={togglePresentation}><Maximize2 size={17} /> {presenting ? 'Sair da apresentação' : 'Apresentar em tela cheia'}</button>
-            <button type="button" className="dh-btn ghost" onClick={() => setQr(true)}><Monitor size={17} /> Ampliar QR Code</button>
-          </div>
+          <code className="dh-link">{link}</code>
         </section>
-
-        <aside className="dh-lobby-aside">
-          <section className="dh-panel dh-roster-panel">
-            <div className="dh-roster-head">
-              <div><span className="dh-roster-kicker">SALA DE ESPERA</span><h2><Users size={20} /> Participantes</h2></div>
-              <strong className="dh-roster-count">{v.count.total}</strong>
-            </div>
-            <p className="dh-roster-sub">{v.count.online} conectado{v.count.online === 1 ? '' : 's'} de {v.count.total} participante{v.count.total === 1 ? '' : 's'}</p>
-            <ul className="dh-chips">{v.players.map((p) => (
-              <li key={p.id} className={p.online ? '' : 'off'}><Avatar id={p.id} nick={p.nick} av={p.av} size={25} /><span className={`dot ${p.online ? 'on' : ''}`} aria-label={p.online ? 'conectado' : 'desconectado'} />{p.nick}
-                <button type="button" aria-label={`Remover ${p.nick}`} onClick={() => game.hostAction('kick', p.id)}><UserX size={13} /></button></li>))}
-              {!v.players.length && <li className="empty">Aguardando o primeiro participante…</li>}
-            </ul>
+        <section className="dh-panel">
+          <div className="dh-panel-head"><h2><Users size={19} /> {v.count.total} participante{v.count.total === 1 ? '' : 's'} <small>({v.count.online} conectado{v.count.online === 1 ? '' : 's'})</small></h2></div>
+          <ul className="dh-lobby-players">{v.players.map((p, i) => (
+            <li key={p.id} className={p.online ? '' : 'off'} style={{ '--tile': TILE_COLORS[i % TILE_COLORS.length] }}><Avatar id={p.id} nick={p.nick} av={p.av} size={30} /><span className={`dot ${p.online ? 'on' : ''}`} aria-label={p.online ? 'conectado' : 'desconectado'} /><strong>{p.nick}</strong>
+              <button type="button" aria-label={`Remover ${p.nick}`} onClick={() => game.hostAction('kick', p.id)}><UserX size={14} /></button></li>))}
+            {!v.players.length && <li className="empty">Aguardando participantes…</li>}</ul>
+          <section className="dh-settings" aria-labelledby="dh-settings-title">
+            <div className="dh-settings-head"><h3 id="dh-settings-title">Configurações da partida</h3><span>Somente o dono da sala</span></div>
+            <label className="dh-setting"><span>Tempo para ler a situação</span><span className="dh-setting-control"><input type="number" min="5" max="60" step="1" value={settings.questionSeconds} onChange={(e) => setSettings((s) => ({ ...s, questionSeconds: Number(e.target.value) }))} /><small>segundos</small></span></label>
+            <label className="dh-setting"><span>Tempo para procurar o arquivo</span><span className="dh-setting-control"><input type="number" min="15" max="600" step="5" placeholder="Padrão" value={settings.searchSeconds ?? ''} onChange={(e) => setSettings((s) => ({ ...s, searchSeconds: e.target.value === '' ? null : Number(e.target.value) }))} /><small>segundos</small></span></label>
+            <label className="dh-setting"><span>Quantidade de partidas/rodadas</span><select value={settings.totalRounds} onChange={(e) => setSettings((s) => ({ ...s, totalRounds: Number(e.target.value) }))}>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'rodada' : 'rodadas'}</option>)}</select></label>
+            <p className="dh-settings-help">A situação aparece durante o tempo de leitura. Depois começa a busca, com o cronômetro próprio. Deixe o tempo de procura vazio para manter o limite progressivo por dificuldade (90 a 360 s). O limite é de 10 rodadas por sala.</p>
           </section>
-
-          <section className="dh-panel dh-control-panel">
-            <section className="dh-settings" aria-labelledby="dh-settings-title">
-              <div className="dh-settings-head"><h3 id="dh-settings-title">Configurações da partida</h3><span>Professor</span></div>
-              <label className="dh-setting"><span>Tempo para ler a situação</span><span className="dh-setting-control"><input type="number" min="5" max="60" step="1" value={settings.questionSeconds} onChange={(e) => setSettings((s) => ({ ...s, questionSeconds: Number(e.target.value) }))} /><small>seg.</small></span></label>
-              <label className="dh-setting"><span>Tempo para procurar o arquivo</span><span className="dh-setting-control"><input type="number" min="15" max="600" step="5" placeholder="Padrão" value={settings.searchSeconds ?? ''} onChange={(e) => setSettings((s) => ({ ...s, searchSeconds: e.target.value === '' ? null : Number(e.target.value) }))} /><small>seg.</small></span></label>
-              <label className="dh-setting"><span>Quantidade de rodadas</span><select value={settings.totalRounds} onChange={(e) => setSettings((s) => ({ ...s, totalRounds: Number(e.target.value) }))}>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'rodada' : 'rodadas'}</option>)}</select></label>
-              <p className="dh-settings-help">Deixe o tempo de procura vazio para usar o limite progressivo por dificuldade (90 a 360 s).</p>
-            </section>
-            <div className="dh-switches">
-              <button type="button" className={`dh-toggle ${v.locked ? 'on' : ''}`} aria-pressed={v.locked} onClick={() => game.hostAction('lock', !v.locked)}>{v.locked ? <Lock size={16} /> : <LockOpen size={16} />} Bloquear novas entradas<span>{v.locked ? 'Bloqueado' : 'Liberado'}</span></button>
-              <button type="button" className={`dh-toggle ${v.lateJoin ? 'on' : ''}`} aria-pressed={v.lateJoin} onClick={() => game.hostAction('lateJoin', !v.lateJoin)}><Check size={16} /> Entrada tardia<span>{v.lateJoin ? 'Permitida' : 'Desativada'}</span></button>
-            </div>
-            <button type="button" className="dh-btn primary big dh-start-class" disabled={!v.count.total} onClick={startGame}>Iniciar partida <ChevronRight size={20} /></button>
-            <button type="button" className="dh-btn danger" onClick={() => { if (window.confirm('Encerrar esta sala? Os participantes que já entraram sairão.')) game.hostAction('close'); }}><Power size={16} /> Encerrar sala</button>
-            <small className="dh-muted">O professor não aparece no ranking. As configurações são aplicadas ao iniciar.</small>
-          </section>
-        </aside>
+          <div className="dh-switches">
+            <button type="button" className={`dh-toggle ${v.locked ? 'on' : ''}`} aria-pressed={v.locked} onClick={() => game.hostAction('lock', !v.locked)}>{v.locked ? <Lock size={16} /> : <LockOpen size={16} />} Bloquear novas entradas<span>{v.locked ? 'Bloqueado' : 'Liberado'}</span></button>
+            <button type="button" className={`dh-toggle ${v.lateJoin ? 'on' : ''}`} aria-pressed={v.lateJoin} onClick={() => game.hostAction('lateJoin', !v.lateJoin)}><Check size={16} /> Entrada tardia (próxima rodada)<span>{v.lateJoin ? 'Permitida' : 'Desativada'}</span></button>
+          </div>
+          <button type="button" className="dh-btn primary big" disabled={!v.count.total} onClick={startGame}>Iniciar partida <ChevronRight size={20} /></button>
+          <button type="button" className="dh-btn danger" onClick={() => { if (window.confirm('Encerrar esta sala? Os participantes que já entraram sairão.')) game.hostAction('close'); }}><Power size={16} /> Encerrar sala</button>
+          <small className="dh-muted">Você é o apresentador: não aparece no ranking. As configurações são aplicadas ao iniciar.</small>
+        </section>
       </div>
     </main>
   );
@@ -158,21 +136,29 @@ function Controls({ v, game }) {
 function Round({ v, game, timer }) {
   const c = v.challenge;
   const sorted = [...v.players].sort((a, b) => (a.result ? a.result.place : 999) - (b.result ? b.result.place : 999) || a.nick.localeCompare(b.nick, 'pt-BR'));
+  const pct = v.progress.of ? (v.progress.found / v.progress.of) * 100 : 0;
   return (
-    <main className="dh-stage host">
+    <main className="dh-stage host proj">
       <header className="dh-hostbar">
         <div><span className="dh-tag">Nível {v.level}/{v.totalLevels} · {c.difficulty}</span><h1>{c.title}</h1></div>
         <div className={`dh-clock ${v.phase === 'paused' ? 'paused' : ''}`} role="timer" aria-label="Tempo restante">{v.phase === 'paused' ? 'PAUSADO' : fmtClock(timer.remainingMs)}<small>restante</small></div>
       </header>
-      <TargetCard challenge={c} level={v.level} total={v.totalLevels} fileName={c.fileName} />
-      <div className="dh-progress" role="progressbar" aria-valuemin={0} aria-valuemax={v.progress.of} aria-valuenow={v.progress.found} aria-label="Participantes que encontraram"><i style={{ width: `${v.progress.of ? (v.progress.found / v.progress.of) * 100 : 0}%` }} /><span>{v.progress.found} de {v.progress.of} encontraram</span></div>
+      {/* No telão, durante a busca, NÃO aparece o alvo (nem a situação): os
+          celulares escondem ambos nesta fase. Fica só o progresso da turma. */}
+      <section className="dh-proj-objective" aria-label="Progresso da turma">
+        <strong>Encontrem o documento — {v.progress.found} de {v.progress.of} já encontraram</strong>
+        <span>{v.progress.of - v.progress.found} ainda procurando…</span>
+      </section>
+      <div className="dh-progress proj-bar" role="progressbar" aria-valuemin={0} aria-valuemax={v.progress.of} aria-valuenow={v.progress.found} aria-label="Participantes que encontraram"><i style={{ width: `${pct}%` }} /><span>{v.progress.found} de {v.progress.of} encontraram</span></div>
       <Controls v={v} game={game} />
-      <div className="dh-two">
-        <section className="dh-panel"><h2>Participantes</h2>
-          <ul className="dh-live">{sorted.map((p) => (
-            <li key={p.id} className={`${p.status} ${p.online ? '' : 'off'}`}><Avatar id={p.id} nick={p.nick} av={p.av} size={30} /><strong>{p.nick}</strong>
+      <div className="dh-two proj">
+        <section className="dh-panel">
+          <h2>Turma jogando agora</h2>
+          <ul className="dh-live-tiles">{sorted.map((p, i) => (
+            <li key={p.id} className={`dh-tile ${p.status} ${p.online ? '' : 'off'}`} style={{ '--tile': TILE_COLORS[i % TILE_COLORS.length] }}><Avatar id={p.id} nick={p.nick} av={p.av} size={40} /><strong>{p.nick}</strong>
               <em>{!p.online ? 'Desconectado' : STATUS[p.status]}{p.status === 'searching' && p.wrong ? ` · ${p.wrong} erro${p.wrong > 1 ? 's' : ''}` : ''}</em>
-              <span>{p.result ? `${p.result.place}º · ${fmtSeconds(p.result.elapsedMs)} · +${p.result.points}` : '—'}</span><b>{p.total}</b></li>))}</ul></section>
+              <span>{p.result ? `${p.result.place}º · ${fmtSeconds(p.result.elapsedMs)} · +${p.result.points}` : '—'}</span><b>{p.total}</b></li>))}</ul>
+        </section>
         <section className="dh-panel"><h2>Classificação da rodada</h2><RoundResults rows={v.roundResults} /></section>
       </div>
     </main>
@@ -182,7 +168,7 @@ function Round({ v, game, timer }) {
 function RoundEnd({ v, game }) {
   const last = v.level >= v.totalLevels;
   return (
-    <main className="dh-stage host">
+    <main className="dh-stage host proj">
       <header className="dh-hostbar"><div><span className="dh-tag">Nível {v.level} encerrado · {v.endReason === 'tempo' ? 'tempo esgotado' : v.endReason === 'todos' ? 'todos encontraram' : 'encerrado pelo professor'}</span><h1>Resultado da rodada</h1></div></header>
       <TargetCard challenge={v.challenge} level={v.level} total={v.totalLevels} fileName={v.challenge.fileName} />
       <section className="dh-panel"><h2><Trophy size={18} /> Resultado desta rodada</h2><RoundResults rows={v.roundResults} /></section>
@@ -200,6 +186,117 @@ function RoundEnd({ v, game }) {
   );
 }
 
+// ---- Depuração (spectate) ----
+// Só aparece com DEBUG_SPECTATE=1 no servidor. Permite ao professor abrir a
+// tela de qualquer jogador (mesma visão que ele recebe + pasta/doc abertos,
+// relatados pelo aparelho dele). Não usar na versão final: é só p/ depurar.
+function findFileNode(root, fileId) {
+  if (!root) return null;
+  for (const ch of root.c || []) {
+    if (ch.id === fileId) return ch;
+    if (!ch.id) { const f = findFileNode(ch, fileId); if (f) return f; }
+  }
+  return null;
+}
+
+function DebugPhone({ data, timer }) {
+  const v = data.view; const me = v.me; const screen = data.screen;
+  const head = (
+    <div className="dh-phone-head">
+      <span className={`dot ${me.nick ? 'on' : ''}`} /><strong>{me.nick}</strong>
+      <span>{v.phase}</span>
+      <span>{fmtSeconds(timer.elapsedMs)} · restam {fmtClock(timer.remainingMs)}</span>
+    </div>
+  );
+  if (v.phase === 'lobby') {
+    return <div className="dh-phone-body">{head}<p className="dh-muted">Aguardando o professor iniciar. PIN <b>{v.code}</b></p><ul className="dh-chips">{(v.names || []).map((n) => <li key={n.id}>{n.nick}</li>)}</ul></div>;
+  }
+  if (v.phase === 'question') {
+    return <div className="dh-phone-body">{head}{v.challenge && <TargetCard challenge={v.challenge} level={v.level} total={v.totalLevels} />}<p className="dh-muted center">Lendo a situação-problema…</p></div>;
+  }
+  if (v.phase === 'countdown') {
+    return <div className="dh-phone-body">{head}<div className="dh-count small">{Math.max(1, Math.ceil((timer.countdownMs || 0) / 1000))}</div><p className="dh-muted center">Prepare-se para procurar</p></div>;
+  }
+  if (v.phase === 'roundEnd' || v.phase === 'finished') {
+    return (
+      <div className="dh-phone-body">{head}
+        {me.result ? <p>Encontrou em <b>{fmtSeconds(me.result.elapsedMs)}</b> · {me.result.place}º · +{me.result.points} pts</p> : <p className="dh-muted">Não encontrou nesta rodada.</p>}
+        {v.challenge?.fileName && <code className="dh-tfile">{v.challenge.fileName}</code>}
+        <ol className="dh-debug-minis">{(v.standings || []).slice(0, 8).map((s) => <li key={s.id} className={s.id === me.id ? 'me' : ''}><span>{s.pos}º {s.nick}</span><b>{s.total}</b></li>)}</ol>
+      </div>
+    );
+  }
+  // playing | paused
+  if (!me.eligible) return <div className="dh-phone-body">{head}<p className="dh-muted">Entrou no meio da rodada: joga a partir da próxima.</p></div>;
+  if (me.result) return <div className="dh-phone-body">{head}<p>Documento encontrado em <b>{fmtSeconds(me.result.elapsedMs)}</b> ({me.result.place}º, +{me.result.points} pts)</p><p className="dh-muted">Aguardando os demais…</p></div>;
+  const previewFile = screen?.preview ? findFileNode(data.tree?.root, screen.preview.fileId) : null;
+  return (
+    <div className="dh-phone-body">{head}
+      <p className="dh-phone-where"><Clock size={13} /> {fmtClock(timer.remainingMs)} · erros: <b>{me.errors}</b>{screen?.path?.length ? <> · pasta: <b>{screen.path.join(' › ')}</b></> : null}</p>
+      {data.tree?.root
+        ? <Explorer root={data.tree.root} onOpenFile={() => {}} disabled={false} initialPathNames={screen?.path} side={previewFile ? <PreviewPane file={previewFile} path={(screen.preview.pathNames || []).map((n) => ({ n }))} verdict={screen.preview.verdict} onClose={() => {}} /> : undefined} />
+        : <p className="dh-muted">Sem árvore (fora da fase de busca).</p>}
+    </div>
+  );
+}
+
+function DebugDock({ v, game, timer }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(null);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!open || !sel) return undefined;
+    let alive = true;
+    const load = async () => {
+      const r = await game.spectate(sel);
+      if (!alive) return;
+      if (r.ok) { setData(r); setErr(''); } else setErr(r.error || 'Não foi possível carregar a tela.');
+    };
+    load();
+    const id = setInterval(load, 900);
+    return () => { alive = false; clearInterval(id); };
+  }, [open, sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!v.debugSpectate) return null;
+  const players = v.debugPlayers || v.players || [];
+  const screenOf = (p) => (v.debugPlayers || []).find((d) => d.id === p.id)?.screen;
+  return (
+    <aside className="dh-dbg" aria-label="Depuração: ver tela dos jogadores">
+      <button type="button" className="dh-dock-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Bug size={18} /><strong>Depuração</strong><span>ver a tela de cada jogador</span><em className="dh-dbg-badge">DEBUG_SPECTATE</em><em>{open ? 'Recolher' : 'Abrir'}</em>
+      </button>
+      {open && (
+        <div className="dh-dbg-body">
+          <p className="dh-muted">Modo de depuração (servidor com <code>DEBUG_SPECTATE=1</code>): escolha um jogador para ver, ao vivo, a mesma tela que ele vê — pasta atual e documento aberto incluídos. <b>Não ative na versão final publicada.</b></p>
+          <div className="dh-dbg-grid">
+            <ul className="dh-dbg-list">
+              {players.map((p) => {
+                const sc = screenOf(p);
+                return (
+                  <li key={p.id}>
+                    <button type="button" className={sel === p.id ? 'on' : ''} onClick={() => { setSel(p.id); setData(null); setErr(''); }}>
+                      <Avatar id={p.id} nick={p.nick} av={p.av} size={28} /><strong>{p.nick}</strong>
+                      <small>{p.bot ? 'bot · ' : ''}{p.online ? (STATUS[p.status] || p.status || '') : 'offline'}{sc?.path?.length ? ` · ${sc.path[sc.path.length - 1]}` : sc?.preview?.name ? ` · ${sc.preview.name}` : ''}</small>
+                    </button>
+                  </li>
+                );
+              })}
+              {!players.length && <li className="empty">Nenhum jogador na sala ainda.</li>}
+            </ul>
+            <div className="dh-phoneframe">
+              <div className="dh-phone-notch"><Eye size={13} /> TELA DO JOGADOR{sel ? '' : ' — escolha alguém ao lado'}</div>
+              {!sel && <p className="dh-muted center">Selecione um jogador para assistir à tela dele.</p>}
+              {sel && err && <p className="dh-error" role="alert">{err}</p>}
+              {sel && !err && !data && <p className="dh-muted center">Carregando a tela…</p>}
+              {sel && data && <DebugPhone data={data} timer={timer} />}
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
 function downloadCsv(v) {
   const csv = buildResultsCsv({ standings: v.standings, history: v.history || {}, totalLevels: v.totalLevels });
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -209,7 +306,7 @@ function downloadCsv(v) {
 
 function Finished({ v, game }) {
   return (
-    <main className="dh-stage final">
+    <main className="dh-stage final proj">
       <h1 className="dh-final-title">Pódio</h1>
       <Podium rows={v.standings.slice(0, 3)} totalLevels={v.totalLevels} />
       <section className="dh-panel wide"><h2>Classificação completa</h2><Standings rows={v.standings} /></section>
@@ -231,6 +328,7 @@ export default function Host({ game, timer }) {
   return (
     <>
       {body}
+      <DebugDock v={v} game={game} timer={timer} />
       {v.sandbox && <SandboxDock v={v} game={game} />}
     </>
   );

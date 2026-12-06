@@ -38,6 +38,21 @@ export function validateAvatar(v) {
 }
 
 const secret = () => crypto.randomBytes(18).toString('hex');
+
+// PIN fixo de sala: exatamente 6 dígitos (ignora espaços/outros caracteres).
+export function normalizeFixedPin(v) {
+  const s = String(v ?? '').replace(/\D/g, '');
+  return s.length === PIN_LEN ? s : null;
+}
+export function normalizePublicUrl(v) {
+  const s = String(v ?? '').trim().replace(/\/+$/, '');
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (!['http:', 'https:'].includes(u.protocol)) return '';
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  } catch { return ''; }
+}
 const safeEqual = (a, b) => {
   const x = Buffer.from(String(a ?? '')); const y = Buffer.from(String(b ?? ''));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
@@ -45,43 +60,59 @@ const safeEqual = (a, b) => {
 const fail = (error, code = 'invalid') => ({ ok: false, error, code });
 
 export class GameEngine {
-  constructor({ now = () => Date.now(), points = DEFAULT_POINTS, errorPenalty = ERROR_PENALTY, roundSeconds = ROUND_SECONDS, maxRooms = 300, onChange = () => {} } = {}) {
+  constructor({ now = () => Date.now(), points = DEFAULT_POINTS, errorPenalty = ERROR_PENALTY, roundSeconds = ROUND_SECONDS, maxRooms = 300, onChange = () => {}, fixedPin = null, publicUrl = '', debugSpectate = false } = {}) {
     this.now = now;
     this.points = points;
     this.errorPenalty = errorPenalty;
     this.roundSeconds = roundSeconds;
     this.maxRooms = maxRooms;
     this.onChange = onChange;
+    // Configuração de sala (ambiente): PIN fixo + URL pública p/ QR Code estável.
+    // debugSpectate é só depuração: desligado por padrão (ver DEBUG_SPECTATE no servidor).
+    this.fixedPin = normalizeFixedPin(fixedPin);
+    this.publicUrl = normalizePublicUrl(publicUrl);
+    this.debugSpectate = Boolean(debugSpectate);
     this.rooms = new Map();
     this.trees = new Map(); // `${code}:${level}` -> árvore (derivada da semente; não persistida)
   }
 
   // ---------- Sessões ----------
-  createRoom({ sandbox = false, seed = null, fixedPin = null } = {}) {
-    let code;
-    if (fixedPin !== null && fixedPin !== undefined) {
-      if (typeof fixedPin !== 'string' || !/^\d{6}$/.test(fixedPin)) return fail('O PIN fixo precisa ter exatamente 6 números.', 'pin_invalid');
-      const previous = this.rooms.get(fixedPin);
-      if (previous && previous.phase !== 'closed') return fail(`O PIN ${fixedPin} já está em uso. Escolha outro PIN ou retome a sala existente.`, 'pin_in_use');
-      if (!previous && this.rooms.size >= this.maxRooms) return fail('Limite de salas do servidor atingido. Tente novamente em alguns minutos.', 'capacity');
-      if (previous) {
-        for (const k of [...this.trees.keys()]) if (k.startsWith(`${fixedPin}:`)) this.trees.delete(k);
-      }
-      code = fixedPin;
-    } else {
-      if (this.rooms.size >= this.maxRooms) return fail('Limite de salas do servidor atingido. Tente novamente em alguns minutos.', 'capacity');
-      do { code = String(crypto.randomInt(0, 10 ** PIN_LEN)).padStart(PIN_LEN, '0'); } while (this.rooms.has(code));
+  // `pin` (pedido pelo professor na tela) só vale se o servidor não tiver um
+  // PIN_FIXO de ambiente — nesse caso o PIN do ambiente manda. Sem nenhum dos
+  // dois, sorteia um PIN aleatório como sempre.
+  // Salas de teste (sandbox) nunca usam PIN fixo. Se a sala com esse PIN já
+  // foi encerrada, ela é substituída para o mesmo PIN poder ser reusado
+  // numa nova partida (é isso que mantém PIN + QR Code estáveis na sala de aula).
+  createRoom({ sandbox = false, seed = null, pin = null } = {}) {
+    let desired = null;
+    if (!sandbox && this.fixedPin) {
+      desired = this.fixedPin; // PIN fixo do ambiente manda (QR impresso da turma)
+    } else if (!sandbox && pin !== null && pin !== undefined && String(pin).trim() !== '') {
+      desired = normalizeFixedPin(pin);
+      if (!desired) return fail('O PIN fixo precisa ter exatamente 6 dígitos.', 'pin');
     }
+    if (desired) {
+      const existing = this.rooms.get(desired);
+      if (existing && existing.phase !== 'closed') {
+        return fail(`Já existe uma sala ativa com o PIN ${desired}. Encerre-a antes de criar outra com o mesmo PIN.`, 'pin_in_use');
+      }
+      if (existing) { // encerrada: libera o código (e as árvores derivadas dele)
+        this.rooms.delete(desired);
+        for (const k of [...this.trees.keys()]) if (k.startsWith(`${desired}:`)) this.trees.delete(k);
+      }
+    }
+    if (this.rooms.size >= this.maxRooms) return fail('Limite de salas do servidor atingido. Tente novamente em alguns minutos.', 'capacity');
+    let code;
+    do { code = desired || String(crypto.randomInt(0, 10 ** PIN_LEN)).padStart(PIN_LEN, '0'); } while (this.rooms.has(code));
     const t = this.now();
     const room = {
       code, hostToken: secret(), seed: Number.isInteger(seed) && seed >= 1 ? seed : crypto.randomInt(1, 2 ** 30),
-      sandbox: Boolean(sandbox), phase: 'lobby', level: 0,
+      sandbox: Boolean(sandbox), phase: 'lobby', level: 0, pinFixed: Boolean(desired),
       settings: { ...DEFAULT_SETTINGS }, roundStartPlaces: {},
       locked: false, lateJoin: true, showRanking: false, createdAt: t, lastActivity: t, closedAt: null,
       players: [], round: null, history: {}, seq: 0,
     };
     this.rooms.set(code, room);
-    this._touch(room); // salva a sala desde a criação, mesmo antes da entrada do primeiro jogador
     return { ok: true, room, hostToken: room.hostToken };
   }
 
@@ -444,6 +475,9 @@ export class GameEngine {
       settings: { ...DEFAULT_SETTINGS, ...(room.settings || {}) }, locked: room.locked, lateJoin: room.lateJoin,
       seq: room.seq, timer: this.timer(room), count: { total: act.length, online: act.filter((p) => p.online).length },
       showRanking: room.showRanking,
+      // Sinalizadores p/ a tela do professor/jogador: PIN fixo (QR estável),
+      // URL pública do QR e modo depuração de tela (spectate) ligado?
+      pinFixed: Boolean(room.pinFixed), publicUrl: this.publicUrl || '', debugSpectate: Boolean(this.debugSpectate),
     };
   }
 
