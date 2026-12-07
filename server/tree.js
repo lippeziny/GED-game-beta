@@ -74,21 +74,22 @@ export const SECTORS = [
 const EXTS = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv'];
 const KB = { pdf: [180, 980], docx: [90, 620], xlsx: [120, 1450], pptx: [350, 2600], txt: [8, 85], csv: [25, 340] };
 
-// Setores incluídos, total de assuntos, total de pastas de tipo documental,
-// arquivos por pasta de tipo, armadilhas e janela de datas (meses).
+// A empresa sempre tem os 6 setores (a estrutura existe toda rodada); a
+// dificuldade cresce pelo total de assuntos, de pastas de tipo documental,
+// arquivos por pasta, armadilhas e janela de datas (meses).
 // Regra: nunca uma pasta com um único filho (todo setor tem 2+ assuntos e
-// todo assunto 2+ tipos); os totais crescem a cada nível.
+// todo assunto 2+ tipos).
 const PARAMS = [
-  { sectors: 2, subjects: 4, types: 8, f: 4, x: 2, m: 6 },
-  { sectors: 2, subjects: 4, types: 12, f: 4, x: 3, m: 6 },
-  { sectors: 3, subjects: 6, types: 18, f: 5, x: 4, m: 9 },
-  { sectors: 3, subjects: 6, types: 24, f: 5, x: 6, m: 12 },
-  { sectors: 4, subjects: 8, types: 30, f: 6, x: 8, m: 12 },
-  { sectors: 4, subjects: 10, types: 36, f: 7, x: 10, m: 18 },
-  { sectors: 5, subjects: 12, types: 40, f: 8, x: 12, m: 18 },
-  { sectors: 5, subjects: 13, types: 44, f: 10, x: 16, m: 24 },
-  { sectors: 6, subjects: 15, types: 46, f: 12, x: 20, m: 24 },
-  { sectors: 6, subjects: 16, types: 50, f: 14, x: 24, m: 36 },
+  { subjects: 12, types: 24, f: 2, x: 2, m: 6 },
+  { subjects: 12, types: 26, f: 3, x: 3, m: 6 },
+  { subjects: 13, types: 30, f: 4, x: 4, m: 9 },
+  { subjects: 13, types: 34, f: 5, x: 6, m: 12 },
+  { subjects: 14, types: 37, f: 6, x: 8, m: 12 },
+  { subjects: 14, types: 40, f: 7, x: 10, m: 18 },
+  { subjects: 15, types: 43, f: 8, x: 12, m: 18 },
+  { subjects: 15, types: 46, f: 10, x: 16, m: 24 },
+  { subjects: 16, types: 48, f: 12, x: 20, m: 24 },
+  { subjects: 16, types: 50, f: 14, x: 24, m: 36 },
 ];
 
 export const levelParams = (level) => PARAMS[level - 1];
@@ -249,9 +250,9 @@ export function buildLevel(level, seed = 1) {
 
   const root = { n: 'Empresa', c: [] };
   const leaves = []; // { sector, subject, type, folder, isTarget }
-  // Monta a árvore com contagens exatas por nível, garantindo 2+ setores,
-  // 2+ assuntos por setor e 2+ tipos por assunto (nenhuma pasta com 1 filho).
-  const sectorOrder = [targetSector, ...shuffled(SECTORS.filter((s) => s !== targetSector), rand)].slice(0, P.sectors);
+  // Todos os 6 setores entram em toda rodada; contagens exatas por nível,
+  // garantindo 2+ assuntos por setor e 2+ tipos por assunto (nenhuma pasta com 1 filho).
+  const sectorOrder = [targetSector, ...shuffled(SECTORS.filter((s) => s !== targetSector), rand)];
   const subjectsOf = new Map(sectorOrder.map((s) => [s, []]));
   // 1) cada setor recebe o alvo (no setor-alvo) e 2 assuntos no mínimo.
   subjectsOf.get(targetSector).push(targetSubject);
