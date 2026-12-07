@@ -14,7 +14,6 @@ export default function TargetCard({ challenge, level, total, chips, fileName })
       <div className="dh-case-copy">
         <span className="dh-case-kicker">Situação-problema</span>
         <h2 className="dh-tdesc">{challenge.situation || challenge.description}</h2>
-        {challenge.clues && <p className="dh-case-clues">{challenge.clues}</p>}
       </div>
       {fileName && <code className="dh-tfile">{fileName}</code>}
       {fileName && challenge.path?.length > 1 && <p className="dh-tpath" aria-label="Onde o documento estava"><b>Onde estava:</b> {challenge.path.slice(1).join(' › ')}</p>}

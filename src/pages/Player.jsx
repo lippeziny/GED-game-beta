@@ -44,13 +44,13 @@ function Result({ v }) {
 
 export default function Player({ game, timer, debugScreen = null, debugMode = false }) {
   const v = game.view;
-  const [doc, setDoc] = useState(null); // { file, path, verdict }
+  const [lastOpen, setLastOpen] = useState(null); // último arquivo aberto (só p/ seleção e relato de depuração)
   const [sitOpen, setSitOpen] = useState(false); // dicas abertas a partir da situação-problema
   const guard = useRef(false);
   const screenRef = useRef({ path: [], view: 'list' });
   const docRef = useRef(null);
-  docRef.current = doc;
-  useEffect(() => { setDoc(null); setSitOpen(false); guard.current = false; }, [v?.level, v?.phase === 'lobby']);
+  docRef.current = lastOpen;
+  useEffect(() => { setLastOpen(null); setSitOpen(false); guard.current = false; }, [v?.level, v?.phase === 'lobby']);
   // Depuração (spectate): relata pasta atual + documento aberto ao servidor,
   // para o professor ver esta tela. Só com DEBUG_SPECTATE=1 (v.debugSpectate).
   const sendScreen = (previewDoc) => {
@@ -60,18 +60,20 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
       preview: previewDoc ? { fileId: previewDoc.file.id, name: previewDoc.file.n, pathNames: (previewDoc.path || []).map((p) => p.n), verdict: previewDoc.verdict } : null,
     });
   };
-  useEffect(() => { sendScreen(doc); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { sendScreen(lastOpen); }, [lastOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!v) return <Wait icon={<Clock size={36} />} title="Conectando à partida…" />;
   const me = v.me;
   const handleScreen = (s) => { screenRef.current = s; sendScreen(docRef.current); };
 
   const openFile = async (file, path) => {
     if (debugMode) return; // réplica de depuração: não chama o servidor
-    setDoc({ file, path, verdict: 'checking' });
     if (guard.current) return;
     const res = await game.openDoc(file.id);
-    if (!res.ok) { setDoc((d) => d && { ...d, verdict: 'error' }); game.toast(res.error); return; }
-    if (res.correct) { guard.current = true; setDoc(null); } else setDoc((d) => d && { ...d, verdict: 'wrong' });
+    if (!res.ok) { game.toast(res.error); return; }
+    setLastOpen({ file, path, verdict: res.correct ? 'correct' : 'wrong' });
+    if (res.correct) { guard.current = true; return; }
+    // Arquivo errado: nada de tela cheia — só um aviso pequeno.
+    game.toast('Arquivo errado');
   };
 
   const leaveRoom = () => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); };
@@ -187,7 +189,7 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
         )}
       </section>
       {game.tree?.level === v.level
-        ? <Explorer root={game.tree.root} onOpenFile={openFile} disabled={debugMode ? false : v.phase === 'paused'} selectedId={doc?.file.id || (debugMode ? debugScreen?.preview?.fileId : undefined)} onScreen={debugMode ? undefined : handleScreen} initialPathNames={debugMode ? debugScreen?.path : undefined} side={doc && !debugMode ? <PreviewPane file={doc.file} path={doc.path} verdict={doc.verdict} onClose={() => setDoc(null)} /> : debugMode && debugScreen?.preview && findFileNode(game.tree.root, debugScreen.preview.fileId) ? <PreviewPane file={findFileNode(game.tree.root, debugScreen.preview.fileId)} path={(debugScreen.preview.pathNames || []).map((n) => ({ n }))} verdict={debugScreen.preview.verdict} onClose={() => {}} /> : undefined} />
+        ? <Explorer root={game.tree.root} onOpenFile={openFile} disabled={debugMode ? false : v.phase === 'paused'} selectedId={(debugMode ? debugScreen?.preview?.fileId : lastOpen?.file?.id)} onScreen={debugMode ? undefined : handleScreen} initialPathNames={debugMode ? debugScreen?.path : undefined} side={debugMode && debugScreen?.preview && findFileNode(game.tree.root, debugScreen.preview.fileId) ? <PreviewPane file={findFileNode(game.tree.root, debugScreen.preview.fileId)} path={(debugScreen.preview.pathNames || []).map((n) => ({ n }))} verdict={debugScreen.preview.verdict} onClose={() => {}} /> : undefined} />
         : <p className="dh-muted center">Carregando o arquivo da empresa…</p>}
     </main>
   );

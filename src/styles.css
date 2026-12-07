@@ -363,8 +363,17 @@ body{transition:background-color .25s ease}
 .dh-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1px solid var(--line);border-radius:24px;background:var(--card);padding:12px 16px;color:var(--ink);box-shadow:0 8px 22px var(--shadow);min-height:68px;transition:transform .12s,box-shadow .12s}
 .dh-item:hover:not(:disabled){transform:translateY(-1px)}.dh-item.sel{border-color:var(--pri);box-shadow:0 0 0 3px var(--shadow)}.dh-item:disabled{opacity:.7}
 .dh-ico{display:grid;place-items:center;flex:none;background:transparent}.dh-glyph{display:block}
-.dh-nm{flex:1;min-width:0;display:grid;gap:2px}.dh-nm strong{font-size:.95rem;font-weight:700;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.dh-nm small{color:var(--mut);font-size:.78rem}.dh-go{color:var(--mut);flex:none}
-.dh-items.grid .dh-item{flex-direction:column;text-align:center;padding:16px 8px;min-height:0;gap:8px}.dh-items.grid .dh-nm{justify-items:center}.dh-items.grid .dh-nm strong{font-size:.78rem;-webkit-line-clamp:3}.dh-items.grid .dh-go{display:none}
+.dh-nm{flex:1;min-width:0;display:grid;gap:2px}
+/* Nome do arquivo completo, em caixa alta, sempre em UMA linha (reticências quando não couber). */
+.dh-nm strong{font-size:.88rem;font-weight:750;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
+.dh-nm small{color:var(--mut);font-size:.78rem}.dh-go{color:var(--mut);flex:none}
+.dh-items.grid .dh-item{flex-direction:column;text-align:center;padding:16px 8px;min-height:0;gap:8px}.dh-items.grid .dh-nm{justify-items:center;width:100%}.dh-items.grid .dh-nm strong{font-size:.76rem;width:100%}.dh-items.grid .dh-go{display:none}
+/* Número da pasta destacado como selo (ex.: “06.3.”), o resto do nome ao lado. */
+.dh-fnum{display:inline-block;font-weight:900;color:var(--pri);background:var(--tint);border-radius:8px;padding:1px 7px;margin-right:7px;font-size:.86em;letter-spacing:.02em;vertical-align:1px}
+.dh-item.folder .dh-nm strong{display:flex;align-items:center;min-width:0}
+.dh-item.folder .dh-nm strong .dh-fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* Nome do arquivo em cabeçalhos/painel também sem quebra de linha. */
+.dh-preview header strong,.dh-tfile,.dh-phone-hint code,.dh-hint-line code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
 .dh-empty{padding:30px;text-align:center;color:var(--mut)}
 /* ===== Painel de visualização (folha inferior no celular) ===== */
 .dh-preview{background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:0 18px 44px var(--shadow);display:flex;flex-direction:column;max-height:70vh;position:sticky;top:12px;align-self:start}.dh-grab{display:none}
@@ -639,3 +648,18 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   .dh-btn:active,.dh-situation-toggle:active{transform:none}
 }
 @keyframes dhFadeOnly{from{opacity:0}to{opacity:1}}
+
+/* ===== Refresh v2.2: identidade mais nítida nas telas principais ===== */
+h1,h2,h3,.dh-hero h1,.dh-lobby-title,.dh-final-title,.dh-tdesc{font-family:ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.015em}
+.dh-entry-card{position:relative;overflow:hidden}
+.dh-entry-card::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(90deg,var(--pri),#e8b93c 55%,#ff5d8f)}
+.dh-entry-brand h1{letter-spacing:-.03em}
+.dh-item{transition:transform var(--dur-press) var(--ease-out),box-shadow var(--dur-ui) var(--ease-out),border-color var(--dur-ui) var(--ease-out),background-color var(--dur-ui) var(--ease-out)}
+.dh-item.folder{background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--soft) 70%,var(--card)))}
+.dh-item:active:not(:disabled){transform:scale(.985)}
+.dh-tcard{box-shadow:0 18px 40px -24px var(--shadow),0 1px 2px rgba(16,12,40,.06)}
+.dh-tcard .dh-case-kicker{color:var(--tc,#6d5df0)}
+.dh-case-copy{display:grid;gap:6px}
+.dh-tdesc{line-height:1.35}
+.dh-playbar{backdrop-filter:blur(6px)}
+.dh-pinbox,.dh-bigpin{letter-spacing:.12em;font-variant-numeric:tabular-nums}

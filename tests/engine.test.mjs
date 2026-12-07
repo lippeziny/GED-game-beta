@@ -280,11 +280,12 @@ test('novas partidas variam documentos e situações-problema nos dez níveis', 
   assert.equal(new Set(firstGame.map((x) => x.targetName)).size, 10, 'cada nível usa um tipo documental diferente na mesma partida');
   assert.notDeepEqual(firstGame.map((x) => x.targetName), secondGame.map((x) => x.targetName), 'outra partida escolhe outros documentos-alvo');
   assert.notDeepEqual(firstGame.map((x) => namesOf(x.root)), secondGame.map((x) => namesOf(x.root)), 'a coleção de arquivos muda entre partidas');
-  assert.notDeepEqual(firstGame.map((x) => [x.situation, x.clues]), secondGame.map((x) => [x.situation, x.clues]), 'as situações-problema e pistas também mudam');
-  assert.deepEqual(firstGame.map((x) => [x.targetName, x.situation, x.clues]), replay.map((x) => [x.targetName, x.situation, x.clues]), 'a mesma semente reproduz os mesmos desafios');
+  assert.notDeepEqual(firstGame.map((x) => x.situation), secondGame.map((x) => x.situation), 'as situações-problema também mudam');
+  assert.deepEqual(firstGame.map((x) => [x.targetName, x.situation]), replay.map((x) => [x.targetName, x.situation]), 'a mesma semente reproduz os mesmos desafios');
   for (const tree of firstGame) {
     assert.ok(tree.situation.length > 80, 'a situação deve apresentar um contexto, não só metadados');
-    assert.match(tree.clues, /versão|ano|formato|tipo|assunto/i, 'as pistas devem permitir identificar o documento');
+    assert.ok(!/AAAA-MM-DD/.test(tree.situation), 'a situação não traz o texto técnico do formato do nome');
+    assert.ok(tree.hints.length === 2 && tree.hints[0].length > 20, 'as dicas ajudam a identificar o documento');
   }
 });
 
@@ -402,30 +403,37 @@ test('URL pública normalizada vai para a visão (QR Code fixo)', () => {
 });
 
 test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT', () => {
-  // Os seis setores (incluindo Almoxarifado) estão na estrutura consolidada.
-  assert.deepEqual(SECTORS.map((s) => s.folder), [
-    '01. DEPARTAMENTO_PESSOAL_E_RH', '02. CONTABILIDADE_E_FISCAL', '03. FINANCEIRO_E_TESOURARIA',
-    '04. JURÍDICO_E_SOCIETÁRIO', '05. COMPRAS_E_PATRIMÔNIO', '06. ALMOXARIFADO_E_MATERIAIS',
+  // Seis setores com nomes simples, numerados (incluindo o antigo Almoxarifado).
+  assert.deepEqual(SECTORS.map((s) => `${s.code}. ${s.name}`), [
+    '01. Recursos Humanos', '02. Tributário', '03. Financeiro',
+    '04. Jurídico', '05. Compras', '06. Logística',
   ]);
-  assert.ok(SECTORS[5].subjects.some((s) => s.code === '06.3' && s.types.includes('Relatorio_de_Inventario_de_Estoque')));
-  const NAME_RE = /^\d{4}-\d{2}-\d{2}_[A-Z0-9]+(?:_[A-Z0-9]+)*_[A-Z0-9]+(?:_[A-Z0-9]+)*_DOC\d{4}_V\d{2}\.[a-z]+$/;
+  for (const sector of SECTORS) assert.ok(sector.subjects.length >= 3, `${sector.name} tem 3+ assuntos`);
+  assert.ok(SECTORS[5].subjects.some((s) => s.code === '06.3' && s.types.some((t) => t[0] === 'Inventário de Estoque')));
+  const NAME_RE = /^\d{4}-\d{2}-\d{2}_[a-z0-9]+(?:_[a-z0-9]+)*_[a-z0-9]+(?:_[a-z0-9]+)*_doc\d{4}_v\d{2}\.[a-z]+$/;
   const tree = buildLevel(10, 99); // nível máximo: todos os setores/tipos presentes
-  assert.ok(tree.root.c.some((s) => s.n === '06. ALMOXARIFADO_E_MATERIAIS'));
-  // Toda pasta segue Setor > Assunto (código) > Tipo Documental.
+  assert.ok(tree.root.c.some((s) => s.n === '06. Logística'));
+  // Toda pasta segue Setor > Assunto (código) > Tipo Documental, numerada, com 2+ filhos.
   for (const sNode of tree.root.c) {
-    const sector = SECTORS.find((s) => s.folder === sNode.n);
+    const sector = SECTORS.find((s) => `${s.code}. ${s.name}` === sNode.n);
     assert.ok(sector, `setor inesperado: ${sNode.n}`);
+    assert.ok(sNode.c.length >= 2, `setor ${sNode.n} sem pasta única`);
     for (const aNode of sNode.c) {
       const subject = sector.subjects.find((s) => `${s.code}. ${s.name}` === aNode.n);
       assert.ok(subject, `assunto inesperado: ${aNode.n}`);
-      for (const tNode of aNode.c) assert.ok(subject.types.includes(tNode.n), `tipo inesperado: ${tNode.n}`);
+      assert.ok(aNode.c.length >= 2, `assunto ${aNode.n} sem pasta única`);
+      for (const tNode of aNode.c) {
+        assert.match(tNode.n, /^\d{2}\.\d\.\d\. /, 'tipo documental numerado');
+        assert.ok(subject.types.some((t) => tNode.n.endsWith(t[0])), `tipo inesperado: ${tNode.n}`);
+      }
     }
   }
-  // Alvo: nome no padrão novo, caminho com 3 níveis de pastas.
+  // Alvo: nome completo (sem abreviar), em minúsculas, com 3 níveis de pastas.
   assert.match(tree.targetName, NAME_RE);
+  assert.equal(tree.targetName, tree.targetName.toLowerCase());
   const path = pathNames(tree.root, tree.targetId);
   assert.equal(path.length, 4); // Empresa › Setor › Assunto › Tipo
-  assert.match(path[2], /^\d{2}\.\d\. /);
+  assert.match(path[1], /^\d{2}\. /); assert.match(path[2], /^\d{2}\.\d\. /); assert.match(path[3], /^\d{2}\.\d\.\d\. /);
   assert.equal(locate(tree.root, tree.targetId).file.n, tree.targetName);
   // Quase todos os arquivos seguem o padrão (exceções são armadilhas deliberadas).
   const names = [];
@@ -433,11 +441,11 @@ test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura AAAA-MM-DD_TIPO_A
   walk(tree.root);
   assert.ok(names.filter((n) => NAME_RE.test(n)).length / names.length > 0.9, 'maioria dos arquivos no padrão novo');
   assert.equal(slugify('Controle e Auditoria de Estoque'), 'CONTROLE_E_AUDITORIA_DE_ESTOQUE');
-  // Situação no estilo pedido + dicas 1/2 geradas.
+  // Situação no estilo pedido (só a situação, sem o texto técnico) + dicas 1/2.
   assert.match(tree.situation, /mais atual|mais recente|versão atualizada/);
+  assert.ok(!/AAAA-MM-DD/.test(tree.situation));
   assert.equal(tree.hints.length, 2);
   assert.match(tree.hints[1], /versões \(V1, V2, V3/);
-  assert.match(tree.clues, /AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO\.EXT/);
 });
 
 test('dicas progressivas: estágios, desconto na pontuação e dica final com o nome', () => {

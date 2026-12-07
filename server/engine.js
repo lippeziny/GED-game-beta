@@ -544,7 +544,7 @@ export class GameEngine {
     const f = this._findFile(tree.root, tree.targetId);
     return {
       level: r.level, title: meta.title, difficulty: meta.difficulty, color: meta.color,
-      description: tree.description, situation: tree.situation, clues: tree.clues,
+      description: tree.description, situation: tree.situation,
       hints: viewer ? this._revealedHints(room, viewer) : [],
       hintCosts: [...this.hintCosts],
       fileName: reveal ? tree.targetName : null, // o nome só aparece depois da rodada (ou na dica final, só p/ quem pediu)
