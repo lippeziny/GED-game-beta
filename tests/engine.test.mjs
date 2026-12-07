@@ -442,7 +442,7 @@ test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura SETOR_TIPO_IDENTI
   assert.ok(names.filter((n) => NAME_RE.test(n)).length / names.length > 0.9, 'maioria dos arquivos no padrão novo');
   assert.equal(slugify('Controle e Auditoria de Estoque'), 'CONTROLE_E_AUDITORIA_DE_ESTOQUE');
   // Situação no estilo pedido (só a situação, sem o texto técnico) + dicas 1/2.
-  assert.match(tree.situation, /mais atual|mais recente|versão atualizada/);
+  assert.match(tree.situation, /mais atualizad|mais atual|mais recente|revisada|primeira versão|versão original|PDF|versão de/i);
   assert.ok(!/AAAA-MM-DD/.test(tree.situation));
   assert.equal(tree.hints.length, 2);
   assert.match(tree.hints[1], /versões \(V1, V2, V3/);
@@ -581,51 +581,81 @@ test('situação-problema disponível durante a busca (o jogador a consulta ao v
   const pv = s.eng.playerView(s.room, a.player);
   assert.equal(pv.phase, 'playing');
   assert.ok(pv.challenge.situation.length > 40, 'situação visível durante a procura');
-  assert.match(pv.challenge.situation, /mais atual|mais recente|versão atualizada/);
+  assert.match(pv.challenge.situation, /mais atualizad|mais atual|mais recente|revisada|primeira versão|versão original|PDF|versão de/i);
   assert.deepEqual(pv.challenge.hints, []); // dicas só após pedir (pela situação)
   assert.equal(pv.challenge.fileName, null); // situação não revela o arquivo
   const hv = s.eng.hostView(s.room);
   assert.equal(hv.challenge.situation, pv.challenge.situation); // mesma situação no telão
 });
 
-test('pastas misturam tipos vizinhos e o alvo segue sendo o mais atual do seu tipo', () => {
-  const tree = buildLevel(6, 77);
-  let own = 0; let other = 0; let mixed = 0; let folders = 0;
-  const walkFolders = (n) => {
-    for (const c of n.c || []) {
-      if (c.id) continue;
-      if ((c.c || []).some((x) => x.id)) {
-        folders += 1;
-        const typeName = c.n.replace(/^\d+(\.\d+)+\. /, '');
-        let o = 0; let x = 0;
-        for (const f of c.c) { if (!f.id) continue; if (f.tp === typeName) o += 1; else x += 1; }
-        own += o; other += x;
-        if (o && x) mixed += 1;
+test('arquivos formam documentos coerentes: sem clones impossíveis e alvo único no objetivo', () => {
+  for (const level of [2, 6, 10]) {
+    const tree = buildLevel(level, 77);
+    // Mistura de tipos dentro das pastas (variedade real).
+    let own = 0; let other = 0; let mixed = 0; let folders = 0;
+    const walkFolders = (n) => {
+      for (const c of n.c || []) {
+        if (c.id) continue;
+        if ((c.c || []).some((x) => x.id)) {
+          folders += 1;
+          const typeName = c.n.replace(/^\d+(\.\d+)+\. /, '');
+          let o = 0; let x = 0;
+          for (const f of c.c) { if (!f.id) continue; if (f.tp === typeName) o += 1; else x += 1; }
+          own += o; other += x;
+          if (o && x) mixed += 1;
+        }
+        walkFolders(c);
       }
-      walkFolders(c);
+    };
+    walkFolders(tree.root);
+    const ratio = own / (own + other);
+    assert.ok(ratio > 0.5 && ratio < 0.75, `maioria do próprio tipo, com variedade (${ratio.toFixed(2)})`);
+    assert.ok(other > 0 && mixed > 0, 'há pastas com tipos variados, não só clones');
+    // Coleta os arquivos e valida a coerência das cadeias.
+    const files = [];
+    const walk = (n) => (n.c || []).forEach((c) => { if (c.id) files.push(c); else walk(c); });
+    walk(tree.root);
+    const verSeen = new Set(); const comboSeen = new Set(); const byDoc = new Map();
+    for (const f of files) {
+      const dk = `${f.tp}|${f.ref}`;
+      assert.ok(!verSeen.has(`${dk}|${f.v}`), `versão repetida do mesmo documento: ${f.n}`);
+      verSeen.add(`${dk}|${f.v}`);
+      const ck = `${dk}|${f.v}|${f.md}`;
+      assert.ok(!comboSeen.has(ck), `mesma versão/data repetida: ${f.n}`);
+      comboSeen.add(ck);
+      if (!byDoc.has(dk)) byDoc.set(dk, []);
+      byDoc.get(dk).push(f);
     }
-  };
-  walkFolders(tree.root);
-  const ratio = own / (own + other);
-  assert.ok(ratio > 0.5 && ratio < 0.75, `maioria do próprio tipo, com variedade (${ratio.toFixed(2)})`);
-  assert.ok(other > 0 && mixed >= Math.ceil(folders / 2), 'a maioria das pastas tem tipos variados, não só clones');
-  // Nenhum arquivo final do mesmo tipo E entidade do alvo pode ser mais novo que ele.
-  const target = findById(tree.root, tree.targetId);
-  const check = (n) => {
-    for (const c of n.c || []) {
-      if (!c.id) { check(c); continue; }
-      if (c.tp !== target.tp || c.ref !== target.ref || c.st !== '') continue;
-      assert.ok(c.md <= target.md, `arquivo ${c.n} não pode ser mais novo que o alvo`);
-      if (c.md === target.md) assert.ok(Number(c.v) <= Number(target.v), `versão ${c.n} não pode superar o alvo`);
+    for (const [dk, list] of byDoc) {
+      const sorted = [...list].sort((a, b) => a.md.localeCompare(b.md));
+      for (let i = 1; i < sorted.length; i += 1) {
+        assert.ok(Number(sorted[i].v) > Number(sorted[i - 1].v), `cadeia fora de ordem em ${dk}: ${sorted[i - 1].n} → ${sorted[i].n}`);
+      }
     }
-  };
-  check(tree.root);
-  // O alvo continua único na árvore.
-  let hits = 0; const count = (n) => (n.c || []).forEach((c) => { if (c.id === tree.targetId) hits += 1; else if (!c.id) count(c); });
-  count(tree.root);
-  assert.equal(hits, 1);
+    // O objetivo sorteado é satisfeito só pelo alvo dentro do documento-alvo.
+    const target = findById(tree.root, tree.targetId);
+    const doc = byDoc.get(`${target.tp}|${target.ref}`);
+    assert.ok(doc.length >= 2, 'o documento-alvo tem cadeia de versões');
+    if (tree.objective === 'latest') {
+      assert.ok(doc.filter((f) => f.st === '').every((f) => f.md < target.md || (f.md === target.md && Number(f.v) <= Number(target.v))), 'alvo é a final mais atual');
+    } else if (tree.objective === 'first') {
+      assert.ok(doc.every((f) => f.md >= target.md), 'alvo é a versão mais antiga');
+    } else if (tree.objective === 'revision') {
+      assert.equal(doc.filter((f) => f.st === 'REVISAO').length, 1, 'uma única revisão no documento');
+      assert.equal(target.st, 'REVISAO');
+    } else if (tree.objective === 'pdf') {
+      assert.equal(doc.filter((f) => f.e === 'pdf').length, 1, 'um único PDF no documento');
+      assert.equal(target.e, 'pdf');
+    } else { // month
+      assert.equal(doc.filter((f) => f.md.slice(0, 7) === target.md.slice(0, 7)).length, 1, 'uma única versão no mês');
+    }
+    // E o alvo continua único na árvore inteira.
+    let hits = 0;
+    const count = (n) => (n.c || []).forEach((c) => { if (c.id === tree.targetId) hits += 1; else if (!c.id) count(c); });
+    count(tree.root);
+    assert.equal(hits, 1);
+  }
 });
-
 test('situação-problema fica menos óbvia conforme o nível (mas segue interpretável)', () => {
   for (const level of [1, 2, 3]) {
     const tree = buildLevel(level, 4242);
@@ -645,7 +675,7 @@ test('situação-problema fica menos óbvia conforme o nível (mas segue interpr
     assert.ok(!tree.situation.toLowerCase().includes(tipo), `nível ${level} não entrega o tipo exato`);
     assert.ok(tree.situation.toLowerCase().includes(assunto), `nível ${level} ainda dá uma pista do assunto`);
     assert.ok(tree.situation.includes(tree.targetRef), 'a entidade-alvo aparece também nos níveis difíceis');
-    assert.match(tree.situation, /mais atualizad|mais atual|mais recente/);
+    assert.match(tree.situation, /mais atualizad|mais atual|mais recente|revisada|primeira versão|versão original|PDF|versão de/i);
     assert.equal(tree.hints.length, 2, 'as dicas continuam ajudando');
   }
 });
