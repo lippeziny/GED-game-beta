@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Bug, Check, ChevronRight, Clock, Copy, Download, Eye, Lock, LockOpen, LogOut, Maximize, Monitor, Pause, Pin, Play, Plus, Power, Square, Trophy, UserX, Users, X } from 'lucide-react';
-import { LiveStandings, RoundResults, Standings } from '../components/Ranking.jsx';
+import { BigStandings, LiveStandings, RoundResults } from '../components/Ranking.jsx';
 import PodiumShow from '../components/podium/PodiumShow.jsx';
 import { fmtClock, fmtSeconds, inviteUrl } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
@@ -177,15 +177,22 @@ function Round({ v, game, timer }) {
 function RoundEnd({ v, game }) {
   const last = v.level >= v.totalLevels;
   return (
-    <main className="dh-stage host proj">
-      <header className="dh-hostbar"><div><span className="dh-tag">Nível {v.level} encerrado · {v.endReason === 'tempo' ? 'tempo esgotado' : v.endReason === 'todos' ? 'todos encontraram' : 'encerrado pelo professor'}</span><h1>Resultado da rodada</h1></div></header>
-      <TargetCard challenge={v.challenge} level={v.level} total={v.totalLevels} fileName={v.challenge.fileName} />
-      <section className="dh-panel"><h2><Trophy size={18} /> Resultado desta rodada</h2><RoundResults rows={v.roundResults} /></section>
-      <section className="dh-panel dh-leaderboard-panel">
-        <div className="dh-leaderboard-title"><div><h2>Placar geral</h2><p>Classificação acumulada após a rodada {v.level}. As setas mostram quem subiu ou desceu.</p></div><span className="dh-live-pill">Atualizado</span></div>
-        <Standings rows={v.standings} animate showMovement />
-      </section>
-      <p className="dh-tip"><strong>Para fixar:</strong> {v.tip}</p>
+    <main className="dh-stage host proj dh-roundend">
+      <header className="dh-hostbar">
+        <div><span className="dh-tag">Nível {v.level} encerrado · {v.endReason === 'tempo' ? 'tempo esgotado' : v.endReason === 'todos' ? 'todos encontraram' : 'encerrado pelo professor'}</span><h1>Classificação após a rodada {v.level}</h1></div>
+        <span className="dh-live-pill">Rodada {v.level} de {v.totalLevels}</span>
+      </header>
+      <div className="dh-roundend-grid">
+        <section className="dh-panel dh-leaderboard-panel dh-fill">
+          <div className="dh-leaderboard-title"><div><h2>Placar geral</h2><p>As linhas sobem e descem em relação à classificação anterior da rodada.</p></div></div>
+          <BigStandings rows={v.standings} />
+        </section>
+        <aside className="dh-roundend-side">
+          <TargetCard challenge={v.challenge} level={v.level} total={v.totalLevels} fileName={v.challenge.fileName} />
+          <section className="dh-panel"><h2><Trophy size={18} /> Resultado desta rodada</h2><RoundResults rows={v.roundResults} /></section>
+          <p className="dh-tip"><strong>Para fixar:</strong> {v.tip}</p>
+        </aside>
+      </div>
       <div className="dh-controls">
         <button type="button" className="dh-btn primary big" onClick={() => game.hostAction('next')}>{last ? 'Ver pódio final' : `Avançar para o nível ${v.level + 1}`} <ChevronRight size={20} /></button>
         <button type="button" className={`dh-btn ghost ${v.locked ? 'on' : ''}`} onClick={() => game.hostAction('lock', !v.locked)}>{v.locked ? <Lock size={16} /> : <LockOpen size={16} />} {v.locked ? 'Entradas bloqueadas' : 'Bloquear entradas'}</button>
@@ -319,7 +326,10 @@ function Finished({ v, game }) {
   return (
     <main className="dh-stage final proj">
       <PodiumShow rows={v.standings} code={v.code} />
-      <section className="dh-panel wide"><h2>Classificação completa</h2><Standings rows={v.standings} /></section>
+      <section className="dh-panel wide dh-fill dh-final-board">
+        <div className="dh-leaderboard-title"><div><h2>Classificação completa</h2><p>Posição final com a movimentação da última rodada.</p></div><span className="dh-live-pill">Final</span></div>
+        <BigStandings rows={v.standings} />
+      </section>
       <div className="dh-controls"><button type="button" className="dh-btn primary" onClick={() => downloadCsv(v)}><Download size={16} /> Baixar resultados (CSV)</button><button type="button" className="dh-btn primary" onClick={() => game.newGame()}><Plus size={16} /> Criar nova partida</button><button type="button" className="dh-btn danger" onClick={() => game.hostAction('close')}><Power size={16} /> Encerrar sessão</button></div>
     </main>
   );

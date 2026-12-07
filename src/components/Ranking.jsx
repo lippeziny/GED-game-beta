@@ -55,6 +55,68 @@ export function Standings({ rows, meId, limit, animate = false, showMovement = f
   );
 }
 
+// Placar em TELA CHEIA para o telão do professor (fim de rodada e fim de jogo):
+// linhas grandes que preenchem a altura disponível. Ao aparecer, cada linha
+// desliza da posição ANTERIOR para a nova (quem subiu vem de baixo, quem desceu
+// vem de cima); depois disso, atualizações usam FLIP.
+export function BigStandings({ rows = [], highlightId = null }) {
+  const listRef = useRef(null);
+  const prevTop = useRef(new Map());
+  useLayoutEffect(() => {
+    const box = listRef.current;
+    if (!box) return undefined;
+    const next = new Map();
+    box.querySelectorAll('[data-pid]').forEach((el) => {
+      const id = el.dataset.pid;
+      const top = el.offsetTop;
+      next.set(id, top);
+      const before = prevTop.current.get(id);
+      let fromY = null;
+      if (before !== undefined && before !== top) fromY = before - top;
+      else if (before === undefined) {
+        const mv = Number(el.dataset.movement || 0);
+        if (mv) fromY = mv * (el.offsetHeight + 8);
+      }
+      if (fromY && typeof el.animate === 'function') {
+        el.animate(
+          [{ transform: `translateY(${fromY}px)` }, { transform: 'translateY(0)' }],
+          { duration: 720, easing: 'cubic-bezier(.2,.7,.3,1)' },
+        );
+      }
+    });
+    prevTop.current = next;
+    return undefined;
+  });
+  return (
+    <ol ref={listRef} className="dh-bigboard" aria-label="Classificação">
+      {rows.map((r) => {
+        const move = r.movement;
+        const label = move === null || move === undefined ? 'Novo no placar' : move > 0 ? `Subiu ${move} ${move === 1 ? 'posição' : 'posições'}` : move < 0 ? `Desceu ${-move} ${-move === 1 ? 'posição' : 'posições'}` : 'Manteve a posição';
+        return (
+          <li
+            key={r.id}
+            data-pid={r.id}
+            data-movement={move || 0}
+            className={`dh-bigrow p${r.pos}${r.id === highlightId ? ' me' : ''}${move > 0 ? ' rose' : move < 0 ? ' fell' : ''}${r.online === false ? ' off' : ''}`}
+          >
+            <span className="dh-bigpos">{r.pos <= 3 ? <Medal size={20} aria-hidden="true" /> : null}{r.pos}º</span>
+            <Avatar id={r.id} nick={r.nick} av={r.av} size={44} />
+            <span className="dh-bigwho">
+              <strong>{r.nick}</strong>
+              <small>{plural(r.errors ?? 0, 'erro', 'erros')}{r.hintsPenalty ? ` · dicas −${r.hintsPenalty}` : ''}{r.last ? ` · +${r.last.points} na rodada` : ''}{r.online === false ? ' · offline' : ''}</small>
+            </span>
+            <span className={`dh-bigmove ${move > 0 ? 'up' : move < 0 ? 'down' : 'same'}`} aria-label={label} title={label}>
+              {move > 0 ? <><ArrowUp size={18} />{move}</> : move < 0 ? <><ArrowDown size={18} />{-move}</> : <Minus size={18} />}
+            </span>
+            <b className="dh-bigtotal">{r.total}</b>
+          </li>
+        );
+      })}
+      {!rows.length && <li className="dh-lb-empty">Nenhum participante ainda.</li>}
+    </ol>
+  );
+}
+
 export function RoundResults({ rows, meId }) {
   if (!rows.length) return <p className="dh-muted">Ninguém encontrou o documento nesta rodada.</p>;
   return (

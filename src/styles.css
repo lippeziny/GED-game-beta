@@ -566,7 +566,12 @@ body{transition:background-color .25s ease}
 .dh-lb-empty{padding:14px;text-align:center;color:var(--mut)}
 .dh-question-leader{width:min(900px,100%);margin:0 auto;text-align:center;color:#ffffffd9;font-size:1rem}
 @media(prefers-reduced-motion:reduce){.dh-live-head .dh-live-pill i{animation:none!important}}
-@media(max-width:640px){.dh-lb-live{grid-template-columns:44px 34px minmax(0,1fr) 44px 52px}.dh-lb-lastpt{display:none}}
+@media(max-width:640px){
+  .dh-lb-live{grid-template-columns:44px 34px minmax(0,1fr) 44px 52px}.dh-lb-lastpt{display:none}
+  /* No celular o nome completo do arquivo precisa ser legível: pode quebrar
+     linha o quanto for necessário (sem reticências), só para arquivos. */
+  .dh-item:not(.folder) .dh-nm strong{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
+}
 
 /* ===== Código padrão da apresentação (tela inicial) ===== */
 .dh-standard{display:flex;gap:16px;align-items:center;background:linear-gradient(150deg,var(--h1),var(--h2) 55%,var(--h3));color:#fff;border-radius:22px;padding:18px 20px;box-shadow:0 14px 34px var(--shadow)}
@@ -663,3 +668,34 @@ h1,h2,h3,.dh-hero h1,.dh-lobby-title,.dh-final-title,.dh-tdesc{font-family:ui-ro
 .dh-tdesc{line-height:1.35}
 .dh-playbar{backdrop-filter:blur(6px)}
 .dh-pinbox,.dh-bigpin{letter-spacing:.12em;font-variant-numeric:tabular-nums}
+
+/* ===== Classificação em tela cheia no telão (fim de rodada e fim de jogo) ===== */
+.dh-stage.dh-roundend{min-height:calc(100dvh - 120px);display:flex;flex-direction:column;gap:14px}
+.dh-roundend-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:16px;align-items:stretch;flex:1;min-height:0}
+.dh-roundend-side{display:grid;gap:14px;align-content:start;min-width:0}
+.dh-fill{display:flex;flex-direction:column;min-height:380px;flex:1}
+.dh-fill .dh-bigboard{margin-top:4px}
+.dh-final-board{margin-top:18px;min-height:420px}
+@media(max-width:960px){.dh-roundend-grid{grid-template-columns:1fr}.dh-stage.dh-roundend{min-height:0}}
+.dh-bigboard{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:auto}
+.dh-bigrow{display:grid;grid-template-columns:minmax(64px,auto) auto minmax(0,1fr) 58px 72px;gap:4px 14px;align-items:center;flex:1 1 0;min-height:58px;padding:8px 16px;border-radius:14px;background:var(--soft);border:1px solid var(--line);will-change:transform}
+.dh-bigrow.p1{background:linear-gradient(90deg,#fff3cf,var(--soft));border-color:#e8c766}
+.dh-bigrow.p2{background:linear-gradient(90deg,rgba(160,170,190,.22),var(--soft))}
+.dh-bigrow.p3{background:linear-gradient(90deg,rgba(217,146,60,.22),var(--soft))}
+.dh-bigrow.me{box-shadow:inset 4px 0 var(--pri)}
+.dh-bigrow.off{opacity:.6}
+.dh-bigrow.rose{animation:dhBigRose 1.4s var(--ease-out) both}
+.dh-bigrow.fell{animation:dhBigFell 1.4s var(--ease-out) both}
+@keyframes dhBigRose{0%{background-color:color-mix(in srgb,var(--ok) 26%,var(--soft))}100%{background-color:var(--soft)}}
+@keyframes dhBigFell{0%{background-color:color-mix(in srgb,var(--bad) 22%,var(--soft))}100%{background-color:var(--soft)}}
+.dh-bigpos{display:inline-flex;align-items:center;gap:5px;font-size:1.35rem;font-weight:950;font-variant-numeric:tabular-nums;color:var(--mut)}
+.dh-bigrow.p1 .dh-bigpos{color:#9a6b00}.dh-bigrow.p2 .dh-bigpos{color:#5d6575}.dh-bigrow.p3 .dh-bigpos{color:#8a4f22}
+.dh-bigwho{display:grid;min-width:0;line-height:1.2}
+.dh-bigwho strong{font-size:1.22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-bigwho small{color:var(--mut);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-bigmove{display:inline-flex;align-items:center;justify-content:center;gap:3px;font-weight:900;font-size:1.02rem;border-radius:999px;padding:4px 9px;justify-self:end}
+.dh-bigmove.up{color:var(--ok);background:var(--okbg)}
+.dh-bigmove.down{color:var(--bad);background:color-mix(in srgb,var(--bad) 13%,transparent)}
+.dh-bigmove.same{color:var(--mut)}
+.dh-bigtotal{font-size:1.6rem;font-weight:950;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.dh-bigrow{grid-template-columns:minmax(52px,auto) auto minmax(0,1fr) 52px}.dh-bigtotal{grid-column:4;font-size:1.25rem}.dh-bigmove{display:none}}
