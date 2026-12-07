@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameEngine, normalizeNick } from '../server/engine.js';
-import { buildLevel, countNodes, findById, locate, pathNames, SECTORS, slugify } from '../server/tree.js';
+import { buildLevel, countNodes, findById, locate, pathNames, SECTOR_VOICE, SECTORS, slugify } from '../server/tree.js';
 import { pointsForPlace, scoreFor } from '../shared/constants.js';
 
 function setup(opts = {}) {
@@ -609,12 +609,12 @@ test('pastas misturam tipos vizinhos e o alvo segue sendo o mais atual do seu ti
   const ratio = own / (own + other);
   assert.ok(ratio > 0.5 && ratio < 0.75, `maioria do próprio tipo, com variedade (${ratio.toFixed(2)})`);
   assert.ok(other > 0 && mixed >= Math.ceil(folders / 2), 'a maioria das pastas tem tipos variados, não só clones');
-  // Nenhum arquivo final do tipo do alvo pode ser mais novo que o alvo.
+  // Nenhum arquivo final do mesmo tipo E entidade do alvo pode ser mais novo que ele.
   const target = findById(tree.root, tree.targetId);
   const check = (n) => {
     for (const c of n.c || []) {
       if (!c.id) { check(c); continue; }
-      if (c.tp !== target.tp || c.st !== '') continue;
+      if (c.tp !== target.tp || c.ref !== target.ref || c.st !== '') continue;
       assert.ok(c.md <= target.md, `arquivo ${c.n} não pode ser mais novo que o alvo`);
       if (c.md === target.md) assert.ok(Number(c.v) <= Number(target.v), `versão ${c.n} não pode superar o alvo`);
     }
@@ -634,7 +634,8 @@ test('situação-problema fica menos óbvia conforme o nível (mas segue interpr
     const path = pathNames(tree.root, tree.targetId);
     const tipo = path[3].replace(/^\d+(\.\d+)+\. /, '').toLowerCase();
     assert.ok(tree.situation.toLowerCase().includes(tipo), `nível ${level} cita o tipo`);
-    assert.ok(tree.situation.includes(path[1].replace(/^\d+\. /, '')), `nível ${level} cita o setor`);
+    assert.ok(tree.situation.includes(tree.targetRef), 'a entidade-alvo aparece na situação');
+    assert.ok(tree.situation.toLowerCase().includes(SECTOR_VOICE[path[1].slice(0, 2)].short), `nível ${level} cita o setor`);
   }
   for (const level of [8, 9, 10]) {
     const tree = buildLevel(level, 4242);
@@ -643,7 +644,8 @@ test('situação-problema fica menos óbvia conforme o nível (mas segue interpr
     const assunto = path[2].replace(/^\d+(\.\d+)+\. /, '').toLowerCase();
     assert.ok(!tree.situation.toLowerCase().includes(tipo), `nível ${level} não entrega o tipo exato`);
     assert.ok(tree.situation.toLowerCase().includes(assunto), `nível ${level} ainda dá uma pista do assunto`);
-    assert.match(tree.situation, /mais atualizado|mais atual/);
+    assert.ok(tree.situation.includes(tree.targetRef), 'a entidade-alvo aparece também nos níveis difíceis');
+    assert.match(tree.situation, /mais atualizad|mais atual|mais recente/);
     assert.equal(tree.hints.length, 2, 'as dicas continuam ajudando');
   }
 });
