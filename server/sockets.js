@@ -173,9 +173,11 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       const ip = ipOf(socket);
       if (failedJoin.blocked(ip)) return answer(ack, { ok: false, error: 'Muitas tentativas inválidas. Aguarde alguns minutos.', code: 'rate' });
       const code = str(p.code, 8);
+      // Há algum apresentador conectado nesta sala agora? (só interessa ao código padrão)
+      const hostOnline = [...(byRoom.get(code) || [])].some((id) => sockets.get(id)?.data?.role === 'host');
       // Código padrão: a primeira pessoa que entra vira o host; as demais, jogadores.
       const r = engine.standardCode && code === engine.standardCode
-        ? engine.joinStandard(code, str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined)
+        ? engine.joinStandard(code, str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined, { claimHostIfFree: !hostOnline })
         : engine.joinRoom(code, str(p.nick, 80), typeof p.avatar === 'string' ? p.avatar : undefined);
       if (!r.ok) { if (['not_found', 'nick', 'duplicate', 'avatar'].includes(r.code)) failedJoin.take(ip); return answer(ack, r); }
       if (r.role === 'host') {

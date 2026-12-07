@@ -133,7 +133,7 @@ export default function Player({ game, timer, debugScreen = null, debugMode = fa
   if (me.result) return (
     <main className="dh-stage"><Result v={v} />
       <p className="dh-muted center">Aguardando os demais jogadores ou o professor… ({v.progress.found}/{v.progress.of} já encontraram)</p>
-      <p className="dh-tip"><Info size={15} /> Compare o que você abriu com o padrão do nome (data, tipo, assunto, ID e versão) e com o caminho Setor › Assunto › Tipo.</p></main>
+      <p className="dh-tip"><Info size={15} /> Compare o que você abriu com o padrão do nome (setor, tipo, identificador, referência, data e status) e com o caminho Setor › Assunto › Tipo.</p></main>
   );
   const c = v.challenge;
   return (

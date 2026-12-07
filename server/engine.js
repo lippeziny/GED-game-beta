@@ -130,11 +130,19 @@ export class GameEngine {
   // existe, quem está entrando vira o host/apresentador dela; se já existe,
   // entra como jogador normal. O QR/PIN padrão funciona sempre — inclusive
   // depois que a sala anterior é encerrada (a próxima pessoa volta a ser host).
-  joinStandard(code, rawNick, rawAvatar) {
+  // `claimHostIfFree`: com a sala no lobby e nenhum apresentador conectado
+  // (ex.: sala antiga que ficou salva no disco), a próxima pessoa a entrar
+  // reassume como host em vez de ficar como jogador.
+  joinStandard(code, rawNick, rawAvatar, { claimHostIfFree = false } = {}) {
     const normalized = normalizeFixedPin(code);
     if (!normalized || normalized !== this.standardCode) return fail('Sala não encontrada. Confira o PIN.', 'not_found');
     const existing = this.getRoom(normalized);
     if (existing && existing.phase !== 'closed') {
+      if (claimHostIfFree && existing.phase === 'lobby') {
+        existing.hostToken = secret(); // nova sessão do apresentador
+        this._touch(existing);
+        return { ok: true, role: 'host', room: existing, hostToken: existing.hostToken };
+      }
       const joined = this.joinRoom(normalized, rawNick, rawAvatar);
       return joined.ok ? { ...joined, role: 'player' } : joined;
     }

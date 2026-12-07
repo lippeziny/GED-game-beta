@@ -1,6 +1,6 @@
 // Gerador determinístico da árvore documental de cada nível.
 // Hierarquia: Empresa > Setor > Assunto > Tipo Documental (todos numerados).
-// Nomenclatura dos arquivos: AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT
+// Nomenclatura dos arquivos: [SETOR]_[TIPO]_[IDENTIFICADOR]_[REFERENCIA]_[DATA]_[STATUS].[ext]
 // O alvo é conhecido apenas pelo servidor (a árvore enviada ao cliente não o marca).
 import { TOTAL_LEVELS } from '../shared/constants.js';
 
@@ -20,7 +20,7 @@ function rng(seed) {
 // Cada tipo é [nome exibido, token usado no nome do arquivo].
 export const SECTORS = [
   {
-    code: '01', name: 'Recursos Humanos',
+    code: '01', sigla: 'rh', name: 'Recursos Humanos',
     subjects: [
       { code: '01.1', name: 'Recrutamento', token: 'Recrutamento', types: [['Edital Seletivo', 'Edital'], ['Currículo', 'Curriculo'], ['Parecer de Candidato', 'Parecer']] },
       { code: '01.2', name: 'Admissão', token: 'Admissao', types: [['Contrato de Trabalho', 'Contrato'], ['Ficha de Registro', 'Ficha'], ['Exame Admissional', 'ASO']] },
@@ -30,7 +30,7 @@ export const SECTORS = [
     ],
   },
   {
-    code: '02', name: 'Tributário',
+    code: '02', sigla: 'trib', name: 'Tributário',
     subjects: [
       { code: '02.1', name: 'Contabilidade', token: 'Contabilidade', types: [['Livro Diário', 'Diario'], ['Livro Razão', 'Razao'], ['Balancete', 'Balancete'], ['Balanço', 'Balanco']] },
       { code: '02.2', name: 'Obrigações', token: 'Obrigacoes', types: [['Guia DARF', 'DARF'], ['Guia ICMS', 'GIA'], ['Declaração IRPJ', 'IRPJ']] },
@@ -38,7 +38,7 @@ export const SECTORS = [
     ],
   },
   {
-    code: '03', name: 'Financeiro',
+    code: '03', sigla: 'fin', name: 'Financeiro',
     subjects: [
       { code: '03.1', name: 'Contas', token: 'Contas', types: [['Fatura', 'Fatura'], ['Duplicata', 'Duplicata'], ['Boleto', 'Boleto'], ['Recibo RPA', 'RPA']] },
       { code: '03.2', name: 'Banco', token: 'Banco', types: [['Extrato', 'Extrato'], ['Conciliação', 'Conciliacao'], ['Borderô', 'Bordero']] },
@@ -46,7 +46,7 @@ export const SECTORS = [
     ],
   },
   {
-    code: '04', name: 'Jurídico',
+    code: '04', sigla: 'jur', name: 'Jurídico',
     subjects: [
       { code: '04.1', name: 'Societário', token: 'Societario', types: [['Contrato Social', 'Contrato_Social'], ['Alteração Contratual', 'Alteracao'], ['Ata de Assembleia', 'Ata'], ['Procuração', 'Procuracao']] },
       { code: '04.2', name: 'Contratos', token: 'Contratos', types: [['Contrato de Serviço', 'Servico'], ['Contrato de Compra', 'Compra'], ['Termo Aditivo', 'Aditivo'], ['Distrato', 'Distrato']] },
@@ -54,7 +54,7 @@ export const SECTORS = [
     ],
   },
   {
-    code: '05', name: 'Compras',
+    code: '05', sigla: 'com', name: 'Compras',
     subjects: [
       { code: '05.1', name: 'Aquisições', token: 'Aquisicoes', types: [['Requisição de Compra', 'Requisicao'], ['Mapa de Cotação', 'Cotacao'], ['Ordem de Compra', 'Ordem']] },
       { code: '05.2', name: 'Patrimônio', token: 'Patrimonio', types: [['Termo Patrimonial', 'Termo'], ['Inventário Físico', 'Inventario'], ['Baixa de Bens', 'Baixa']] },
@@ -62,7 +62,7 @@ export const SECTORS = [
     ],
   },
   {
-    code: '06', name: 'Logística',
+    code: '06', sigla: 'log', name: 'Logística',
     subjects: [
       { code: '06.1', name: 'Recebimento', token: 'Recebimento', types: [['Nota de Entrada', 'DANFE'], ['Termo de Recebimento', 'Recebimento'], ['Não Conformidade', 'Nao_Conformidade']] },
       { code: '06.2', name: 'Consumo', token: 'Consumo', types: [['Requisição de Material', 'Material'], ['Transferência de Estoque', 'Transferencia'], ['Ficha de EPI', 'EPI']] },
@@ -109,10 +109,18 @@ export const sectorFolder = (s) => `${s.code}. ${s.name}`;
 export const subjectFolder = (s) => `${s.code}. ${s.name}`;
 export const typeFolder = (subject, ti, type) => `${subject.code}.${ti + 1}. ${type.n}`;
 
-// Nome oficial do arquivo: AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT
-// (tokens em minúsculas; a extensão também é minúscula)
-export function fileNameOf({ date, tipo, assunto, id, ver, ext }) {
-  return `${date}_${tipo}_${assunto}_${String(id).toLowerCase()}_v${pad(ver)}.${String(ext).toLowerCase()}`;
+// Nome oficial do arquivo, na fórmula genérica do GED:
+// [SETOR]_[TIPO]_[IDENTIFICADOR]_[REFERENCIA]_[DATA]_[STATUS].[ext]
+// Ex.: log_inventario_de_estoque_doc3452_estoque_2025-02-08_v05.xlsx
+// O TIPO vai por extenso (sem abreviação) e tudo em minúsculas.
+export function statusToken(status, ver) {
+  const v = `v${pad(ver)}`;
+  if (status === 'RASCUNHO') return `rascunho_${v}`;
+  if (status === 'REVISAO') return `revisao_${v}`;
+  return v;
+}
+export function fileNameOf({ date, setor, tipo, id, referencia, status = '', ver, ext }) {
+  return `${setor}_${tipo}_${String(id).toLowerCase()}_${referencia}_${date}_${statusToken(status, ver)}.${String(ext).toLowerCase()}`;
 }
 
 // ---------- Situação-problema e dicas ----------
@@ -149,13 +157,6 @@ const SECTOR_STORIES = {
   ],
 };
 
-const DIRECTIVES = [
-  'Procure, no setor {setor}, o arquivo de {tipo} mais atualizado.',
-  'No setor {setor}, localize a versão final mais recente do documento de {tipo}.',
-  'Encontre, no setor {setor}, o arquivo de {tipo} com a data mais recente.',
-  'A equipe precisa da versão atualizada de {tipo}: procure no setor {setor} pelo arquivo mais recente.',
-];
-
 const HINT1_THEMES = [
   [/Inventario/, 'Inventário é um controle de estoque: é a conferência dos itens armazenados.'],
   [/Folha|Recibo/, 'Folha de pagamento reúne salários, descontos e encargos dos colaboradores.'],
@@ -167,7 +168,7 @@ const HINT1_THEMES = [
   [/DANFE|NFe|NFSe|Fatura|Duplicata|Boleto/, 'Documentos fiscais e financeiros registram compras, vendas e cobranças.'],
 ];
 
-function describeTarget(info, rand) {
+function describeTarget(info, rand, level = 1) {
   const { sector, subject, type } = info;
   const setor = sector.name;
   const assunto = subject.name;
@@ -176,14 +177,19 @@ function describeTarget(info, rand) {
   const story = isInventory
     ? 'Os superiores do almoxarife da empresa estão vindo verificar como está o inventário semestral dos últimos 6 meses.'
     : (SECTOR_STORIES[sector.code] || SECTOR_STORIES['01'])[Math.floor(rand() * 3)];
-  const directive = DIRECTIVES[Math.floor(rand() * DIRECTIVES.length)]
-    .replace('{setor}', setor).replace('{tipo}', `${tipo} (${assunto})`.toLowerCase());
+  // A pista do enunciado fica menos óbvia conforme o nível: nas primeiras
+  // rodadas cita setor + tipo; depois só o tipo; nas últimas, só o assunto.
+  const directive = level <= 3
+    ? `Procure, no setor ${setor}, pelo arquivo de ${tipo.toLowerCase()} mais atualizado.`
+    : level <= 6
+      ? `Procure pelo arquivo de ${tipo.toLowerCase()} mais atualizado (versão final e data mais recente).`
+      : `Localize, no setor ${setor}, o registro de ${assunto.toLowerCase()} mais atualizado (versão final).`;
   const situation = `${story} ${directive}`;
   const theme = (HINT1_THEMES.find(([re]) => re.test(type.k)) || [])[1]
     || `${tipo} é um documento do assunto ${assunto}.`;
   const hints = [
     `${theme} Siga o caminho Setor › Assunto › Tipo Documental: ${setor} › ${assunto} › ${tipo}.`,
-    `Lembre-se das versões (V1, V2, V3...): fique com a versão final mais atual — V${pad(info.ver)}, de ${formatDateBR(info.date)}.`,
+    `Lembre-se das versões (V1, V2, V3...): fique com a versão final mais atual — v${pad(info.ver)}, de ${formatDateBR(info.date)}.`,
   ];
   return { situation, hints };
 }
@@ -311,7 +317,7 @@ export function buildLevel(level, seed = 1) {
 
   const addFile = (leaf, spec, forcedName) => {
     const docId = spec.docId || newDocId();
-    const name = forcedName || fileNameOf({ date: spec.date, tipo: spec.tipo, assunto: spec.assunto, id: docId, ver: spec.ver, ext: spec.ext });
+    const name = forcedName || fileNameOf({ date: spec.date, setor: leaf.sector.sigla, tipo: spec.tipo, id: docId, referencia: tokenize(leaf.subject.name), status: spec.status, ver: spec.ver, ext: spec.ext });
     if (usedNames.has(name)) return false;
     usedNames.add(name);
     const [lo, hi] = KB[spec.ext];
@@ -333,21 +339,37 @@ export function buildLevel(level, seed = 1) {
   if (!targetFile) throw new Error('Falha ao gerar o documento-alvo');
 
   // Enchimento: arquivos plausíveis em todas as pastas de tipo documental.
+  // Dentro de cada pasta a maioria dos arquivos é do próprio tipo, mas parte
+  // vem de tipos vizinhos do mesmo assunto (ex.: em “Inventário de Estoque”
+  // aparecem também “Inventário Físico” e “Perda e Descarte”): o jogador caça
+  // de verdade em vez de só ordenar clones do mesmo nome por data/versão.
+  const MIX_NEIGHBOR = 0.4;
+  const neighborsOf = (leaf) => leaf.subject.types
+    .map((t, ti) => ({ n: t[0], k: t[1], ti }))
+    .filter((t) => t.k !== leaf.type.k);
   leaves.forEach((leaf) => {
     let guard = 0; let added = 0;
+    const neighbors = neighborsOf(leaf);
     while (added < P.f && guard < P.f * 12 + 12) {
       guard += 1;
       const status = pick(['', '', '', '', 'RASCUNHO', 'REVISAO']);
+      const neighbor = neighbors.length && rand() < MIX_NEIGHBOR ? pick(neighbors) : null;
       const spec = {
-        ...specOf(leaf),
+        tipo: neighbor ? tokenize(neighbor.n) : tokenize(leaf.type.n),
+        assunto: tokenize(leaf.subject.name),
+        tpName: neighbor ? neighbor.n : leaf.type.n,
+        asName: leaf.subject.name,
         date: randomDate(rand, P.m),
         ver: 1 + Math.floor(rand() * 5),
         status,
         ext: pick(EXTS),
       };
+      // O alvo é sempre o arquivo final mais atualizado do seu tipo (em qualquer pasta).
+      const sameAsTargetType = spec.tipo === T.tipo && spec.assunto === T.assunto;
+      if (!leaf.isTarget && sameAsTargetType && status === '' && (spec.date > T.date || (spec.date === T.date && spec.ver > T.ver))) continue;
       if (leaf.isTarget) {
-        if (spec.date === T.date && spec.ver === T.ver && spec.ext === T.ext) continue; // combinação só do alvo
-        if (status === '' && (spec.date > T.date || (spec.date === T.date && spec.ver > T.ver))) continue; // alvo é o mais atual
+        if (spec.date === T.date && spec.ver === T.ver && spec.ext === T.ext && spec.tipo === T.tipo) continue; // combinação só do alvo
+        if (sameAsTargetType && status === '' && (spec.date > T.date || (spec.date === T.date && spec.ver > T.ver))) continue; // alvo é o mais atual
       }
       if (addFile(leaf, spec)) added += 1;
     }
@@ -381,7 +403,7 @@ export function buildLevel(level, seed = 1) {
   }
 
   root.c.sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
-  const described = describeTarget({ sector: targetSector, subject: targetSubject, type: targetType, date: T.date, ver: T.ver, ext: T.ext }, rand);
+  const described = describeTarget({ sector: targetSector, subject: targetSubject, type: targetType, date: T.date, ver: T.ver, ext: T.ext }, rand, level);
   return {
     root, targetId: targetFile.id, targetName: targetFile.n,
     target: { tipo: T.tipo, assunto: T.assunto, dept: targetSector.code, date: T.date, ver: T.ver, status: T.status, ext: T.ext, docId: targetFile.docId },

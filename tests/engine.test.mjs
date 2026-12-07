@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameEngine, normalizeNick } from '../server/engine.js';
-import { buildLevel, countNodes, locate, pathNames, SECTORS, slugify } from '../server/tree.js';
+import { buildLevel, countNodes, findById, locate, pathNames, SECTORS, slugify } from '../server/tree.js';
 import { pointsForPlace, scoreFor } from '../shared/constants.js';
 
 function setup(opts = {}) {
@@ -402,7 +402,7 @@ test('URL pública normalizada vai para a visão (QR Code fixo)', () => {
   assert.equal(engDebug.hostView(rd.room).debugSpectate, true);
 });
 
-test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT', () => {
+test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura SETOR_TIPO_IDENTIFICADOR_REFERENCIA_DATA_STATUS.EXT', () => {
   // Seis setores com nomes simples, numerados (incluindo o antigo Almoxarifado).
   assert.deepEqual(SECTORS.map((s) => `${s.code}. ${s.name}`), [
     '01. Recursos Humanos', '02. Tributário', '03. Financeiro',
@@ -410,7 +410,7 @@ test('hierarquia oficial Setor > Assunto > Tipo e nomenclatura AAAA-MM-DD_TIPO_A
   ]);
   for (const sector of SECTORS) assert.ok(sector.subjects.length >= 3, `${sector.name} tem 3+ assuntos`);
   assert.ok(SECTORS[5].subjects.some((s) => s.code === '06.3' && s.types.some((t) => t[0] === 'Inventário de Estoque')));
-  const NAME_RE = /^\d{4}-\d{2}-\d{2}_[a-z0-9]+(?:_[a-z0-9]+)*_[a-z0-9]+(?:_[a-z0-9]+)*_doc\d{4}_v\d{2}\.[a-z]+$/;
+  const NAME_RE = /^[a-z]+_[a-z0-9]+(?:_[a-z0-9]+)*_doc\d{4}_[a-z0-9]+(?:_[a-z0-9]+)*_\d{4}-\d{2}-\d{2}_(?:[a-z]+_)?v\d{2}\.[a-z]+$/;
   const tree = buildLevel(10, 99); // nível máximo: todos os setores/tipos presentes
   assert.ok(tree.root.c.some((s) => s.n === '06. Logística'));
   // Toda pasta segue Setor > Assunto (código) > Tipo Documental, numerada, com 2+ filhos.
@@ -586,4 +586,77 @@ test('situação-problema disponível durante a busca (o jogador a consulta ao v
   assert.equal(pv.challenge.fileName, null); // situação não revela o arquivo
   const hv = s.eng.hostView(s.room);
   assert.equal(hv.challenge.situation, pv.challenge.situation); // mesma situação no telão
+});
+
+test('pastas misturam tipos vizinhos e o alvo segue sendo o mais atual do seu tipo', () => {
+  const tree = buildLevel(6, 77);
+  let own = 0; let other = 0; let mixed = 0; let folders = 0;
+  const walkFolders = (n) => {
+    for (const c of n.c || []) {
+      if (c.id) continue;
+      if ((c.c || []).some((x) => x.id)) {
+        folders += 1;
+        const typeName = c.n.replace(/^\d+(\.\d+)+\. /, '');
+        let o = 0; let x = 0;
+        for (const f of c.c) { if (!f.id) continue; if (f.tp === typeName) o += 1; else x += 1; }
+        own += o; other += x;
+        if (o && x) mixed += 1;
+      }
+      walkFolders(c);
+    }
+  };
+  walkFolders(tree.root);
+  const ratio = own / (own + other);
+  assert.ok(ratio > 0.5 && ratio < 0.75, `maioria do próprio tipo, com variedade (${ratio.toFixed(2)})`);
+  assert.ok(other > 0 && mixed >= Math.ceil(folders / 2), 'a maioria das pastas tem tipos variados, não só clones');
+  // Nenhum arquivo final do tipo do alvo pode ser mais novo que o alvo.
+  const target = findById(tree.root, tree.targetId);
+  const check = (n) => {
+    for (const c of n.c || []) {
+      if (!c.id) { check(c); continue; }
+      if (c.tp !== target.tp || c.st !== '') continue;
+      assert.ok(c.md <= target.md, `arquivo ${c.n} não pode ser mais novo que o alvo`);
+      if (c.md === target.md) assert.ok(Number(c.v) <= Number(target.v), `versão ${c.n} não pode superar o alvo`);
+    }
+  };
+  check(tree.root);
+  // O alvo continua único na árvore.
+  let hits = 0; const count = (n) => (n.c || []).forEach((c) => { if (c.id === tree.targetId) hits += 1; else if (!c.id) count(c); });
+  count(tree.root);
+  assert.equal(hits, 1);
+});
+
+test('situação-problema fica menos óbvia conforme o nível (mas segue interpretável)', () => {
+  for (const level of [1, 2, 3]) {
+    const tree = buildLevel(level, 4242);
+    const typeName = tree.targetName; // não usamos o nome completo; conferimos o tipo pelo caminho
+    void typeName;
+    const path = pathNames(tree.root, tree.targetId);
+    const tipo = path[3].replace(/^\d+(\.\d+)+\. /, '').toLowerCase();
+    assert.ok(tree.situation.toLowerCase().includes(tipo), `nível ${level} cita o tipo`);
+    assert.ok(tree.situation.includes(path[1].replace(/^\d+\. /, '')), `nível ${level} cita o setor`);
+  }
+  for (const level of [8, 9, 10]) {
+    const tree = buildLevel(level, 4242);
+    const path = pathNames(tree.root, tree.targetId);
+    const tipo = path[3].replace(/^\d+(\.\d+)+\. /, '').toLowerCase();
+    const assunto = path[2].replace(/^\d+(\.\d+)+\. /, '').toLowerCase();
+    assert.ok(!tree.situation.toLowerCase().includes(tipo), `nível ${level} não entrega o tipo exato`);
+    assert.ok(tree.situation.toLowerCase().includes(assunto), `nível ${level} ainda dá uma pista do assunto`);
+    assert.match(tree.situation, /mais atualizado|mais atual/);
+    assert.equal(tree.hints.length, 2, 'as dicas continuam ajudando');
+  }
+});
+
+test('código padrão: sala antiga no lobby sem apresentador online é reassumida', () => {
+  const eng = new GameEngine();
+  const first = eng.joinStandard('123456', 'Prof');
+  assert.equal(first.role, 'host');
+  assert.equal(eng.joinStandard('123456', 'Ana').role, 'player');
+  // Nenhum host conectado + lobby: o próximo a entrar reassume a apresentação.
+  const claimed = eng.joinStandard('123456', 'Prof2', undefined, { claimHostIfFree: true });
+  assert.equal(claimed.role, 'host');
+  assert.notEqual(claimed.hostToken, first.hostToken);
+  // Com host conectado (ou fora do lobby) a opção não é aplicada.
+  assert.equal(eng.joinStandard('123456', 'Beto').role, 'player');
 });

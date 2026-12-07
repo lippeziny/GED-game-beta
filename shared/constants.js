@@ -63,7 +63,7 @@ export const TIPS = [
   'Hierarquia de pastas: o caminho Setor › Assunto › Tipo Documental já diz muito sobre o conteúdo antes de abrir o arquivo.',
   'Organização por setor: cada documento pertence a um setor responsável, indicado na pasta e no nome.',
   'Classificação documental: o tipo e o assunto compõem o nome do arquivo — use os dois para filtrar as pastas.',
-  'Padronização: AAAA-MM-DD_TIPO_ASSUNTO_ID_VERSÃO.EXT. Seguir o padrão permite localizar e ordenar sem depender de busca.',
+  'Padronização: SETOR_TIPO_IDENTIFICADOR_REFERENCIA_DATA_STATUS.EXT. Seguir o padrão permite localizar e ordenar sem depender de busca.',
   'Controle de versões: V01, V02, V03… Quase sempre a versão mais alta e final é a vigente, mas confirme o que foi pedido.',
   'Rascunho não é versão final: documentos em revisão/rascunho indicam materiais ainda em elaboração.',
   'Nomes fora do padrão (hífens, “v1”, “(cópia)”) são sinais de duplicatas e dificultam a gestão documental.',
